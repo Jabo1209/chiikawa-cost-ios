@@ -26,7 +26,7 @@ def main():
     site = root / "_site"
     site.mkdir(exist_ok=True)
     # Publish only website files; personal workbooks and credentials stay out.
-    for name in ["index.html", "敗家紀錄_Excel直存版.html", "google-sheets.js"]:
+    for name in ["index.html", "google-sheets.js"]:
         shutil.copyfile(root / name, site / name)
     (site / "google-config.js").write_text(
         "// Generated public browser configuration.\n"
