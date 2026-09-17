@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Personal purchase records and workbook backups
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+~$*
+
+# Generated reports and temporary checks
+outputs/
+_site/
+_analyze_unpaid.mjs
+_workbook_edit.mjs
+_test_*.cjs
+
+# Local credentials and environment settings
+.env
+.env.*
+!.env.example
+credentials*.json
+client_secret*.json
+service-account*.json
+*.pem
+*.key
+
+# Logs and operating system files
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
