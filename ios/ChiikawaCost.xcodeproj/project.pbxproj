@@ -6,17 +6,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A10000000000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* AppDelegate.swift */; };
-		A10000000000000000000002 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ViewController.swift */; };
-		A10000000000000000000003 /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* index.html */; };
+		A10000000000000000000001 /* ChiikawaCostApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* ChiikawaCostApp.swift */; };
+		A10000000000000000000002 /* PurchaseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* PurchaseStore.swift */; };
+		A10000000000000000000003 /* ExcelCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* ExcelCodec.swift */; };
+		A10000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A20000000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		A20000000000000000000002 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000001 /* ChiikawaCostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChiikawaCostApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* PurchaseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A20000000000000000000004 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = index.html; path = ../index.html; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000004 /* ExcelCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelCodec.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* ChiikawaCost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChiikawaCost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000006 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -33,7 +35,6 @@
 			isa = PBXGroup;
 			children = (
 				A40000000000000000000002 /* ChiikawaCost */,
-				A20000000000000000000004 /* index.html */,
 				A40000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,8 +42,10 @@
 		A40000000000000000000002 /* ChiikawaCost */ = {
 			isa = PBXGroup;
 			children = (
-				A20000000000000000000001 /* AppDelegate.swift */,
-				A20000000000000000000002 /* ViewController.swift */,
+				A20000000000000000000001 /* ChiikawaCostApp.swift */,
+				A20000000000000000000002 /* PurchaseStore.swift */,
+				A20000000000000000000004 /* ExcelCodec.swift */,
+				A20000000000000000000006 /* ContentView.swift */,
 				A20000000000000000000003 /* Info.plist */,
 			);
 			path = ChiikawaCost;
@@ -100,7 +103,7 @@
 		A30000000000000000000003 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A10000000000000000000003 /* index.html in Resources */);
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -110,8 +113,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000001 /* AppDelegate.swift in Sources */,
-				A10000000000000000000002 /* ViewController.swift in Sources */,
+				A10000000000000000000001 /* ChiikawaCostApp.swift in Sources */,
+				A10000000000000000000002 /* PurchaseStore.swift in Sources */,
+				A10000000000000000000003 /* ExcelCodec.swift in Sources */,
+				A10000000000000000000004 /* ContentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

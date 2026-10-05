@@ -15,7 +15,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build iPhone app without signing
         run: |
@@ -37,7 +37,7 @@ jobs:
           zip -qry ChiikawaCost-unsigned.ipa Payload
 
       - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ChiikawaCost-unsigned-ipa
           path: build/ChiikawaCost-unsigned.ipa
