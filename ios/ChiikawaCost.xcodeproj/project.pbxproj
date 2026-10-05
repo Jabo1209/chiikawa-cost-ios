@@ -10,6 +10,7 @@
 		A10000000000000000000002 /* PurchaseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* PurchaseStore.swift */; };
 		A10000000000000000000003 /* ExcelCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* ExcelCodec.swift */; };
 		A10000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* ContentView.swift */; };
+		A10000000000000000000005 /* ZipInflate.c in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* ZipInflate.c */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -19,6 +20,9 @@
 		A20000000000000000000004 /* ExcelCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExcelCodec.swift; sourceTree = "<group>"; };
 		A20000000000000000000005 /* ChiikawaCost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChiikawaCost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000006 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* ZipInflate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ZipInflate.c; sourceTree = "<group>"; };
+		A20000000000000000000008 /* ZipInflate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ZipInflate.h; sourceTree = "<group>"; };
+		A20000000000000000000009 /* ChiikawaCost-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "ChiikawaCost-Bridging-Header.h"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -46,6 +50,9 @@
 				A20000000000000000000002 /* PurchaseStore.swift */,
 				A20000000000000000000004 /* ExcelCodec.swift */,
 				A20000000000000000000006 /* ContentView.swift */,
+				A20000000000000000000007 /* ZipInflate.c */,
+				A20000000000000000000008 /* ZipInflate.h */,
+				A20000000000000000000009 /* ChiikawaCost-Bridging-Header.h */,
 				A20000000000000000000003 /* Info.plist */,
 			);
 			path = ChiikawaCost;
@@ -117,6 +124,7 @@
 				A10000000000000000000002 /* PurchaseStore.swift in Sources */,
 				A10000000000000000000003 /* ExcelCodec.swift in Sources */,
 				A10000000000000000000004 /* ContentView.swift in Sources */,
+				A10000000000000000000005 /* ZipInflate.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +141,8 @@
 			MARKETING_VERSION = 1.0;
 			PRODUCT_BUNDLE_IDENTIFIER = com.jabo.chiikawacost;
 			PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_OBJC_BRIDGING_HEADER = "ChiikawaCost/ChiikawaCost-Bridging-Header.h";
+			OTHER_LDFLAGS = "-lz";
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_EMIT_LOC_STRINGS = YES;
 			TARGETED_DEVICE_FAMILY = 1;
@@ -145,6 +155,8 @@
 			MARKETING_VERSION = 1.0;
 			PRODUCT_BUNDLE_IDENTIFIER = com.jabo.chiikawacost;
 			PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_OBJC_BRIDGING_HEADER = "ChiikawaCost/ChiikawaCost-Bridging-Header.h";
+			OTHER_LDFLAGS = "-lz";
 			SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			SWIFT_EMIT_LOC_STRINGS = YES;
 			TARGETED_DEVICE_FAMILY = 1;

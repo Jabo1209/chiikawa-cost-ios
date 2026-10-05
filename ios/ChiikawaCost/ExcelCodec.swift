@@ -1,5 +1,4 @@
 import Foundation
-import Compression
 import UniformTypeIdentifiers
 import SwiftUI
 
@@ -189,14 +188,21 @@ private enum ZipContainer {
     }
 
     private static func inflate(_ source: Data, expected: Int) throws -> Data {
-        var size = max(expected, 1024)
-        for _ in 0..<8 {
-            var destination = Data(count: size)
-            let decoded = destination.withUnsafeMutableBytes { dst in source.withUnsafeBytes { src in compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, size, src.bindMemory(to: UInt8.self).baseAddress!, source.count, nil, COMPRESSION_ZLIB) } }
-            if decoded > 0 { destination.count = decoded; return destination }
-            size *= 2
+        var destination = Data(count: max(expected, 1)), decodedLength = 0
+        let status = destination.withUnsafeMutableBytes { destinationBytes in
+            source.withUnsafeBytes { sourceBytes in
+                cc_inflate_raw(
+                    sourceBytes.bindMemory(to: UInt8.self).baseAddress,
+                    source.count,
+                    destinationBytes.bindMemory(to: UInt8.self).baseAddress,
+                    destination.count,
+                    &decodedLength
+                )
+            }
         }
-        throw CodecError.message("無法解壓縮 Excel 工作表。")
+        guard status == 0 else { throw CodecError.message("無法解壓縮 Excel 工作表。") }
+        destination.count = decodedLength
+        return destination
     }
     private static func findSignature(_ data: Data, signature: UInt32, backwards: Bool) -> Int? {
         guard data.count >= 4 else { return nil }; let range = 0...(data.count - 4)
