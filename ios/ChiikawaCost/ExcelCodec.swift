@@ -188,14 +188,15 @@ private enum ZipContainer {
     }
 
     private static func inflate(_ source: Data, expected: Int) throws -> Data {
-        var destination = Data(count: max(expected, 1)), decodedLength = 0
+        let destinationCapacity = max(expected, 1)
+        var destination = Data(count: destinationCapacity), decodedLength = 0
         let status = destination.withUnsafeMutableBytes { destinationBytes in
             source.withUnsafeBytes { sourceBytes in
                 cc_inflate_raw(
                     sourceBytes.bindMemory(to: UInt8.self).baseAddress,
                     source.count,
                     destinationBytes.bindMemory(to: UInt8.self).baseAddress,
-                    destination.count,
+                    destinationCapacity,
                     &decodedLength
                 )
             }
