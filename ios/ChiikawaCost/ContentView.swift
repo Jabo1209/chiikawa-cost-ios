@@ -102,6 +102,10 @@ struct ContentView: View {
             guard let url = try result.get().first else { return }
             let scoped = url.startAccessingSecurityScopedResource(); defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let records = try ExcelCodec.decode(Data(contentsOf: url))
+            guard !records.isEmpty else {
+                errorMessage = "Excel 裡沒有找到可匯入的紀錄，手機內原有資料未變更。"
+                return
+            }
             store.replace(with: records)
             showMessage("已匯入 \(records.count) 筆，並儲存在手機")
         } catch { errorMessage = "匯入失敗：\(error.localizedDescription)" }

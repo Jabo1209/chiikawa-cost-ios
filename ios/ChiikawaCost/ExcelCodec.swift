@@ -122,10 +122,10 @@ enum ExcelCodec {
     }
 
     private static func parseSharedStrings(_ data: Data) -> [String] {
-        let delegate = SharedStringsParser(); let parser = XMLParser(data: data); parser.delegate = delegate; parser.parse(); return delegate.values
+        let delegate = SharedStringsParser(); let parser = XMLParser(data: data); parser.shouldProcessNamespaces = true; parser.delegate = delegate; parser.parse(); return delegate.values
     }
     private static func parseCells(_ data: Data, sharedStrings: [String]) throws -> [String: String] {
-        let delegate = WorksheetParser(sharedStrings: sharedStrings); let parser = XMLParser(data: data); parser.delegate = delegate
+        let delegate = WorksheetParser(sharedStrings: sharedStrings); let parser = XMLParser(data: data); parser.shouldProcessNamespaces = true; parser.delegate = delegate
         guard parser.parse() else { throw parser.parserError ?? CodecError.message("無法解析 Excel 工作表。") }
         return delegate.cells
     }
