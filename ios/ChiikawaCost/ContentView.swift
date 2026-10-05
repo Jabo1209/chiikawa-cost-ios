@@ -14,11 +14,16 @@ struct ContentView: View {
     @State private var exporting = false
     @State private var exportDocument = ExcelFileDocument(data: Data())
     @State private var message: String?
+    @State private var deletedRecord: PurchaseRecord?
     @State private var errorMessage: String?
 
+    private var hasActiveFilters: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != "全部" || paymentFilter != "全部"
+    }
+
     private var filteredRecords: [PurchaseRecord] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let matches = store.records.filter { record in
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let matchesSearch = query.isEmpty || [record.product, record.platform, record.payment].joined(separator: " ").lowercased().contains(query)
             return matchesSearch && (statusFilter == "全部" || record.status == statusFilter) && (paymentFilter == "全部" || record.payment == paymentFilter)
         }
@@ -26,8 +31,10 @@ struct ContentView: View {
             switch sortOption {
             case .orderDateDescending: lhs.orderDate > rhs.orderDate
             case .orderDateAscending: lhs.orderDate < rhs.orderDate
-            case .arrivalMonthDescending: lhs.arrivalMonth > rhs.arrivalMonth
-            case .arrivalMonthAscending: lhs.arrivalMonth < rhs.arrivalMonth
+            case .arrivalMonthDescending:
+                lhs.arrivalMonth == rhs.arrivalMonth ? lhs.orderDate > rhs.orderDate : lhs.arrivalMonth > rhs.arrivalMonth
+            case .arrivalMonthAscending:
+                lhs.arrivalMonth == rhs.arrivalMonth ? lhs.orderDate > rhs.orderDate : lhs.arrivalMonth < rhs.arrivalMonth
             }
         }
     }
@@ -39,7 +46,14 @@ struct ContentView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 7, trailing: 16))
-                FilterBar(status: $statusFilter, payment: $paymentFilter, sort: $sortOption)
+                FilterBar(
+                    status: $statusFilter,
+                    payment: $paymentFilter,
+                    sort: $sortOption,
+                    resultCount: filteredRecords.count,
+                    hasActiveFilters: hasActiveFilters,
+                    reset: resetFilters
+                )
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 7, trailing: 16))
@@ -48,11 +62,11 @@ struct ContentView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { editingRecord = record }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { store.delete(record); showMessage("已從手機刪除") } label: { Label("刪除", systemImage: "trash") }
+                            Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
                         }
                         .contextMenu {
                             Button { editingRecord = record } label: { Label("編輯", systemImage: "pencil") }
-                            Button(role: .destructive) { store.delete(record); showMessage("已從手機刪除") } label: { Label("刪除", systemImage: "trash") }
+                            Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
                         }
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -62,6 +76,7 @@ struct ContentView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("敗家紀錄")
             .searchable(text: $searchText, prompt: "搜尋商品或平台")
@@ -71,9 +86,11 @@ struct ContentView: View {
                         Button { importing = true } label: { Label("匯入 Excel", systemImage: "square.and.arrow.down") }
                         Button { prepareExport() } label: { Label("匯出 Excel", systemImage: "square.and.arrow.up") }
                     } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("資料選單")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { presentingNewRecord = true } label: { Image(systemName: "plus").fontWeight(.semibold) }
+                        .accessibilityLabel("新增紀錄")
                 }
             }
             .sheet(isPresented: $presentingNewRecord) { RecordEditor(record: PurchaseRecord()) { save($0, isNew: true) } }
@@ -86,14 +103,44 @@ struct ContentView: View {
                 if case .success = result { showMessage("Excel 已匯出") }
                 if case .failure(let error) = result { errorMessage = "匯出失敗：\(error.localizedDescription)" }
             }
-            .overlay(alignment: .bottom) { if let message { ToastView(text: message).padding(.bottom, 24).transition(.move(edge: .bottom).combined(with: .opacity)) } }
+            .overlay(alignment: .bottom) {
+                if let message {
+                    ToastView(text: message, actionTitle: deletedRecord == nil ? nil : "復原", action: restoreDeleted)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 24)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: filteredRecords.map(\.id))
         }
         .tint(.indigo)
     }
 
     private func save(_ record: PurchaseRecord, isNew: Bool) {
+        deletedRecord = nil
         store.upsert(record)
         showMessage(isNew ? "已新增並儲存在手機" : "已更新並儲存在手機")
+    }
+
+    private func delete(_ record: PurchaseRecord) {
+        deletedRecord = record
+        store.delete(record)
+        showMessage("已刪除「\(record.product)」")
+    }
+
+    private func restoreDeleted() {
+        guard let record = deletedRecord else { return }
+        store.upsert(record)
+        deletedRecord = nil
+        showMessage("已復原「\(record.product)」")
+    }
+
+    private func resetFilters() {
+        withAnimation {
+            searchText = ""
+            statusFilter = "全部"
+            paymentFilter = "全部"
+        }
     }
 
     private func importExcel(_ result: Result<[URL], Error>) {
@@ -117,7 +164,14 @@ struct ContentView: View {
 
     private func showMessage(_ text: String) {
         withAnimation { message = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { withAnimation { if message == text { message = nil } } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            withAnimation {
+                if message == text {
+                    message = nil
+                    deletedRecord = nil
+                }
+            }
+        }
     }
 }
 
@@ -141,14 +195,32 @@ private struct SummaryPanel: View {
             HStack {
                 Text("消費總覽").font(.headline)
                 Spacer()
+                Text("\(records.count) 筆紀錄")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.72))
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Label("總金額", systemImage: "dollarsign.circle")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.76))
+                Text(total.currency)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+            }
+
             HStack(spacing: 10) {
-                MetricTile(title: "總金額", value: total.currency, icon: "dollarsign.circle")
                 Menu {
                     Button("全部月份") { selectedMonth = nil }
                     ForEach(1...12, id: \.self) { month in Button("\(month) 月") { selectedMonth = month } }
                 } label: {
-                    MetricTile(title: selectedMonth.map { "未付款 · \($0)月" } ?? "未付款 · 全部", value: unpaid.currency, icon: "clock")
+                    MetricTile(
+                        title: selectedMonth.map { "\($0) 月未付款" } ?? "全部未付款",
+                        value: unpaid.currency,
+                        icon: "clock",
+                        showsMenuIndicator: true
+                    )
                 }
                 .buttonStyle(.plain)
                 MetricTile(title: "待收貨", value: "\(waiting) 筆", icon: "shippingbox")
@@ -162,28 +234,66 @@ private struct SummaryPanel: View {
 }
 
 private struct MetricTile: View {
-    let title: String; let value: String; let icon: String
+    let title: String
+    let value: String
+    let icon: String
+    var showsMenuIndicator = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label(title, systemImage: icon).font(.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-            Text(value).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.65)
+            HStack(spacing: 4) {
+                Label(title, systemImage: icon)
+                if showsMenuIndicator { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)) }
+            }
+            .font(.caption2)
+            .foregroundStyle(.white.opacity(0.75))
+            .lineLimit(1)
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 14))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 }
 
 private struct FilterBar: View {
-    @Binding var status: String; @Binding var payment: String; @Binding var sort: SortOption
+    @Binding var status: String
+    @Binding var payment: String
+    @Binding var sort: SortOption
+    let resultCount: Int
+    let hasActiveFilters: Bool
+    let reset: () -> Void
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterMenu(title: status == "全部" ? "全部狀態" : status, icon: "shippingbox", values: ["全部","未購買","已購買","已收到"], selection: $status)
-                FilterMenu(title: payment == "全部" ? "全部付款" : payment, icon: "creditcard", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
-                Menu {
-                    ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } }
-                } label: {
-                    Label(sort.rawValue, systemImage: "arrow.up.arrow.down").font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8).background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("顯示 \(resultCount) 筆")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if hasActiveFilters {
+                    Button("清除篩選", action: reset)
+                        .font(.caption.weight(.semibold))
                 }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    FilterMenu(title: status == "全部" ? "全部狀態" : status, icon: "shippingbox", values: ["全部","未購買","已購買","已收到"], selection: $status)
+                    FilterMenu(title: payment == "全部" ? "全部付款" : payment, icon: "creditcard", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
+                    Menu {
+                        ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } }
+                    } label: {
+                        Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                    }
+                }
+                .padding(.vertical, 1)
             }
         }
     }
@@ -193,7 +303,7 @@ private struct FilterMenu: View {
     let title: String; let icon: String; let values: [String]; @Binding var selection: String
     var body: some View {
         Menu { ForEach(values, id: \.self) { value in Button { selection = value } label: { if value == selection { Label(value, systemImage: "checkmark") } else { Text(value) } } } }
-        label: { Label(title, systemImage: icon).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8).background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule()) }
+        label: { Label(title, systemImage: icon).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule()) }
     }
 }
 
@@ -221,6 +331,12 @@ private struct RecordRow: View {
         }
         .padding(15)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.primary.opacity(0.045), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("點兩下編輯，向左滑動可刪除")
     }
 }
 
@@ -267,19 +383,28 @@ private struct RecordEditor: View {
     @State private var record: PurchaseRecord
     let onSave: (PurchaseRecord) -> Void
     private let platforms = ["煤爐", "doorzo", "Facebook社團", "Line代購", "Threads"]
-    init(record: PurchaseRecord, onSave: @escaping (PurchaseRecord) -> Void) { _record = State(initialValue: record); self.onSave = onSave }
+    init(record: PurchaseRecord, onSave: @escaping (PurchaseRecord) -> Void) {
+        var initialRecord = record
+        if initialRecord.platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            initialRecord.platform = "煤爐"
+        }
+        _record = State(initialValue: initialRecord)
+        self.onSave = onSave
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("商品") {
                     TextField("商品名稱", text: $record.product)
+                        .submitLabel(.done)
                     Picker("平台", selection: platformSelection) {
                         ForEach(platforms, id: \.self) { Text($0).tag($0) }
                         Text("其他").tag("其他")
                     }
                     if !platforms.contains(record.platform) {
                         TextField("輸入新平台名稱", text: $record.platform)
+                            .submitLabel(.done)
                     }
                     Stepper("數量：\(record.quantity)", value: $record.quantity, in: 1...999)
                     TextField("商品連結（選填）", text: $record.productLink).textInputAutocapitalization(.never).keyboardType(.URL)
@@ -296,12 +421,34 @@ private struct RecordEditor: View {
                     if record.payment == "匯款+到付" { MoneyField(title: "已匯款金額", value: $record.transferred); MoneyField(title: "到付金額", value: $record.codAmount); MoneyField(title: "運費", value: $record.shipping) }
                     HStack { Text("合計"); Spacer(); Text(record.total.currency).fontWeight(.semibold).monospacedDigit() }
                 }
-                Section("圖片（選填）") { TextField("圖片網址 1", text: $record.image1).keyboardType(.URL); TextField("圖片網址 2", text: $record.image2).keyboardType(.URL) }
+                Section {
+                    DisclosureGroup("圖片網址（選填）") {
+                        TextField("圖片網址 1", text: $record.image1)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                        TextField("圖片網址 2", text: $record.image2)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                    }
+                }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(record.product.isEmpty ? "新增紀錄" : "編輯紀錄").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存") { onSave(record); dismiss() }.disabled(record.product.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("儲存") {
+                        record.product = record.product.trimmingCharacters(in: .whitespacesAndNewlines)
+                        record.platform = record.platform.trimmingCharacters(in: .whitespacesAndNewlines)
+                        onSave(record)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(
+                        record.product.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                        record.platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+                }
             }
         }
     }
@@ -317,6 +464,7 @@ private struct RecordEditor: View {
 private struct MoneyField: View {
     let title: String; @Binding var value: Double
     @State private var text: String
+    @FocusState private var isFocused: Bool
     init(title: String, value: Binding<Double>) {
         self.title = title
         self._value = value
@@ -329,14 +477,49 @@ private struct MoneyField: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 140)
-                .onChange(of: text) { value = Double($0) ?? 0 }
+                .focused($isFocused)
+                .onChange(of: text) {
+                    let normalized = $0.replacingOccurrences(of: ",", with: "")
+                    if normalized != text { text = normalized }
+                    value = max(0, Double(normalized) ?? 0)
+                }
+                .accessibilityLabel(title)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if isFocused {
+                    Spacer()
+                    Button("完成") { isFocused = false }
+                }
+            }
         }
     }
 }
 
 private struct ToastView: View {
     let text: String
-    var body: some View { Label(text, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 11).foregroundStyle(.white).background(.black.opacity(0.82), in: Capsule()).shadow(radius: 10) }
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(text, systemImage: "checkmark.circle.fill")
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if let actionTitle, let action {
+                Divider().frame(height: 18).overlay(.white.opacity(0.35))
+                Button(actionTitle, action: action)
+                    .fontWeight(.bold)
+                    .foregroundStyle(.white)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .foregroundStyle(.white)
+        .background(.black.opacity(0.86), in: Capsule())
+        .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
+    }
 }
 
 private extension Double {
