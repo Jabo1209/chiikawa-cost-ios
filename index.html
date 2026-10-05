@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>敗家紀錄｜Excel・Google Sheets</title>
+<title>敗家紀錄｜Excel 直存版</title>
 <style>
 :root{
   --bg:#f5f6fa;--panel:#fff;--text:#20242d;--muted:#737a89;--line:#e6e8ef;
@@ -160,11 +160,11 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
   <div class="start-card">
     <div class="start-icon">📊</div>
     <h1>敗家紀錄</h1>
-    <p>選擇本機 Excel，或連結自己的 Google Sheets。新增、修改、刪除與合併紀錄，都會寫回你選擇的資料來源。</p>
+    <p>選擇你要使用的本機 Excel。新增、修改、刪除與合併紀錄，都會直接寫回你選擇的同一個 .xlsx 檔案。</p>
     <div class="start-actions">
       <button id="newExcelBtn" class="btn primary large">建立全新 Excel</button>
       <button id="chooseExcelBtn" class="btn large">選擇現有 Excel</button>
-      <button id="googleStartBtn" class="btn primary large">連結 Google Sheets</button>
+
     </div>
     <div id="autoOpenHint" class="mini start-hint"></div>
     <div class="compat">
@@ -181,8 +181,8 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
     </div>
     <div class="actions">
       <button class="btn" id="themeBtn" aria-label="切換深色模式">🌙 深色模式</button>
-      <button class="btn" id="googleModeBtn">Google Sheets</button>
-      <button class="btn hidden" id="openGoogleSheetBtn">開啟試算表 ↗</button>
+
+
       <button class="btn" id="reloadBtn">重新讀取 Excel</button>
       <button class="btn" id="switchBtn">開啟其他 Excel</button>
       <button class="btn" id="backupBtn">另存目前副本</button>
@@ -194,7 +194,7 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
     <span>目前檔案：</span><span class="file-name" id="fileName">—</span>
     <span id="saveState" class="save-state saved">● 已載入</span>
     <span class="spacer"></span>
-    <span class="mini">增刪改後會自動寫回所選資料來源</span>
+    <span class="mini">增刪改後會自動寫回所選 Excel</span>
   </div>
 
   <section class="grid kpis">
@@ -284,9 +284,9 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
       <div class="form-group price-part" data-for="匯款+到付"><label>已匯款金額</label><input class="field price-input" type="number" min="0" step="1" name="transferred"></div>
       <div class="form-group price-part" data-for="匯款+到付"><label>到付金額</label><input class="field price-input" type="number" min="0" step="1" name="codAmount"></div>
       <div class="form-group price-part" data-for="匯款+到付"><label>運費</label><input class="field price-input" type="number" min="0" step="1" name="mixedShipping"></div>
-      <div class="form-group full"><label>計算後總價</label><input class="field" id="calculatedPrice" readonly value="NT$0"><div class="field-hint">總價會寫入資料來源的「價格」欄。</div></div>
+      <div class="form-group full"><label>計算後總價</label><input class="field" id="calculatedPrice" readonly value="NT$0"><div class="field-hint">總價會寫入 Excel的「價格」欄。</div></div>
     </div>
-    <div class="modal-actions"><button class="btn" type="button" id="cancelBtn">取消</button><button class="btn primary" type="submit">儲存並寫入資料來源</button></div>
+    <div class="modal-actions"><button class="btn" type="button" id="cancelBtn">取消</button><button class="btn primary" type="submit">儲存並寫入 Excel</button></div>
   </form>
 </dialog>
 
@@ -297,7 +297,7 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
     <div class="form-group" style="margin-top:14px"><label for="shippingBaseSelect">合併後沿用哪筆的資料</label><select class="select" id="shippingBaseSelect"></select><div class="field-hint">平台、狀態、下單日、到貨月、商品連結與圖片沿用這筆。</div></div>
     <div class="form-group" style="margin-top:14px"><label for="sharedShippingInput">這次寄送的運費（只記一次）</label><input class="field" id="sharedShippingInput" type="number" min="0" step="1" required></div>
     <p class="mini">商品內容、數量與金額會加總成一筆，運費只記一次。已收到與尚未收到的紀錄不能混合合併；按月未付款金額會歸到沿用的到貨月。含「匯款+到付」時，合併後使用「匯款+到付」，已匯款與待付商品金額分別加總。取消合併會還原合併當時的原始紀錄；合併後的編輯不會保留在還原紀錄中。</p>
-    <div class="modal-actions"><button class="btn" type="button" id="cancelShippingBtn">取消</button><button class="btn primary" type="submit">合併並寫入資料來源</button></div>
+    <div class="modal-actions"><button class="btn" type="button" id="cancelShippingBtn">取消</button><button class="btn primary" type="submit">合併並寫入 Excel</button></div>
   </form>
 </dialog>
 <div class="toast" id="toast"></div>
@@ -318,24 +318,6 @@ dialog::backdrop{background:rgba(20,23,34,.44);backdrop-filter:blur(2px)}
   </div>
 </dialog>
 
-<dialog id="googleDialog">
-  <div class="modal">
-    <div class="modal-head"><h2>連結 Google Sheets</h2><button class="icon-btn" type="button" id="closeGoogleBtn" aria-label="關閉">✕</button></div>
-    <p class="mini">登入自己的 Google 帳號，選擇試算表或建立新表。資料存放在你的 Google Drive，授權憑證僅保留在這個頁面的記憶體中。</p>
-    <details><summary>Google 連線設定</summary>
-      <div class="form-grid" style="margin-top:12px">
-        <div class="form-group full"><label for="googleClientId">OAuth Client ID</label><input class="field" id="googleClientId" placeholder="…apps.googleusercontent.com" autocomplete="off"></div>
-        <div class="form-group full"><label for="googleApiKey">Google Picker API Key</label><input class="field" id="googleApiKey" autocomplete="off"></div>
-        <div class="form-group full"><label for="googleProjectNumber">Google Cloud 專案編號（數字）</label><input class="field" id="googleProjectNumber" inputmode="numeric" autocomplete="off"></div>
-      </div>
-      <p class="mini">網站管理者可在 google-config.js 預先填好，使用者即可直接登入。建立新表只需要 Client ID；選擇現有試算表需全部設定。</p>
-    </details>
-    <div class="actions" style="margin-top:16px"><button class="btn primary" id="googleConnectBtn" disabled>登入並選擇試算表</button><button class="btn" id="googleCreateBtn" disabled>登入並建立新表</button></div>
-    <p class="note" id="googleStatus" role="status" aria-live="polite"></p>
-    <div id="googleTabPanel" class="hidden"><div class="form-group"><label for="googleTabSelect">使用哪個工作表</label><select class="select" id="googleTabSelect"></select></div><button class="btn primary" id="googleOpenTabBtn" style="margin-top:12px">開啟這個工作表</button></div>
-  </div>
-</dialog>
-<script src="google-config.js"></script>
 <script>
 "use strict";
 
@@ -354,6 +336,9 @@ let records = [];
 let editingId = null;
 let saving = false;
 let lastFileHandle = null;
+const IS_IOS_APP = !!window.webkit?.messageHandlers?.nativeFile;
+const iosPending = new Map();
+let iosRequestId = 0;
 const shippingSelection = new Set();
 let pendingShippingIds = [];
 
@@ -387,6 +372,57 @@ function u16(view,o,v){view.setUint16(o,v,true)} function u32(view,o,v){view.set
 function getU16(b,o){return b[o]|(b[o+1]<<8)} function getU32(b,o){return (b[o]|(b[o+1]<<8)|(b[o+2]<<16)|(b[o+3]<<24))>>>0}
 const enc=new TextEncoder(), dec=new TextDecoder("utf-8");
 
+/* ---------- iOS native storage bridge ---------- */
+function bytesToBase64(bytes){
+  let binary="";const chunk=0x8000;
+  for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode(...bytes.subarray(i,i+chunk));
+  return btoa(binary);
+}
+function base64ToBytes(value){
+  const binary=atob(value),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  return bytes;
+}
+function iosCall(action,payload={}){
+  return new Promise((resolve,reject)=>{
+    const id=String(++iosRequestId);iosPending.set(id,{resolve,reject});
+    window.webkit.messageHandlers.nativeFile.postMessage({id,action,...payload});
+  });
+}
+window.iosBridgeResolve=(id,ok,result,error)=>{
+  const pending=iosPending.get(String(id));if(!pending)return;
+  iosPending.delete(String(id));ok?pending.resolve(result):pending.reject(new Error(error||"iOS 操作失敗"));
+};
+function nativeHandle(name,bytes){
+  let currentBytes=bytes;
+  return {
+    name,
+    async getFile(){return new File([currentBytes],name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});},
+    async queryPermission(){return "granted";},
+    async requestPermission(){return "granted";},
+    async createWritable(){return {
+      async write(blob){
+        currentBytes=new Uint8Array(await blob.arrayBuffer());
+        await iosCall("save",{name,data:bytesToBase64(currentBytes)});
+      },
+      async close(){}
+    };}
+  };
+}
+function applyIOSLabels(){
+  if(!IS_IOS_APP)return;
+  $("#newExcelBtn").textContent="建立手機資料";
+  $("#chooseExcelBtn").textContent="匯入 Excel";
+  $("#switchBtn").textContent="匯入 Excel";
+  $("#backupBtn").textContent="匯出 Excel";
+  $("#reloadBtn").textContent="重新載入手機資料";
+  $("#sourceSubtitle").textContent="iPhone 本機儲存版";
+  document.querySelector(".file-strip > span:first-child").textContent="手機內資料：";
+  document.querySelector(".file-strip .mini").textContent="每次增刪改都會自動儲存在此 iPhone";
+  $("#sourceNote").textContent="資料保存在 App 的本機空間，不需帳號或網路；可隨時匯入或匯出 Excel 備份。";
+  document.querySelector(".compat").innerHTML="<b>iPhone 版：</b>資料會自動保存在手機內。刪除 App 前請先使用「匯出 Excel」備份。";
+}
+
 /* ---------- remember last opened file ---------- */
 const HANDLE_DB="敗家紀錄-file-handles",HANDLE_STORE="handles";
 function openHandleDb(){
@@ -397,6 +433,7 @@ function openHandleDb(){
   });
 }
 async function rememberFileHandle(handle){
+  if(IS_IOS_APP){lastFileHandle=handle;return;}
   try{
     const db=await openHandleDb();
     await new Promise((resolve,reject)=>{const tx=db.transaction(HANDLE_STORE,"readwrite");tx.objectStore(HANDLE_STORE).put(handle,"last");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
@@ -404,6 +441,15 @@ async function rememberFileHandle(handle){
   }catch(err){console.warn("無法記錄上次開啟的檔案",err);}
 }
 async function restoreLastFileHandle(){
+  if(IS_IOS_APP){
+    applyIOSLabels();
+    try{
+      const stored=await iosCall("loadLocal");
+      if(stored?.data)await loadWorkbookFromHandle(nativeHandle(stored.name||"敗家紀錄.xlsx",base64ToBytes(stored.data)));
+      else await createNewWorkbook();
+    }catch(err){console.error(err);alert("無法讀取手機資料：\n"+err.message);}
+    return;
+  }
   try{
     const db=await openHandleDb();
     lastFileHandle=await new Promise((resolve,reject)=>{const request=db.transaction(HANDLE_STORE,"readonly").objectStore(HANDLE_STORE).get("last");request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);});
@@ -432,11 +478,12 @@ function updateLastFileChoice(){
   $("#lastFileName").textContent=lastFileHandle?.name||"—";
 }
 function showFileChoice(){
+  if(IS_IOS_APP)return chooseFile();
   if(lastFileHandle)$("#fileChoiceDialog").showModal();
   else chooseFile();
 }
 async function openLastFile(){
-  if(saving||googleBusy)return;
+  if(saving)return;
   if(!lastFileHandle)return chooseFile();
   try{
     let permission=await lastFileHandle.queryPermission?.({mode:"readwrite"});
@@ -463,7 +510,16 @@ function blankWorkbookEntries(){
   ];
 }
 async function createNewWorkbook(){
-  if(saving||googleBusy)return;
+  if(saving)return;
+  if(IS_IOS_APP){
+    try{
+      const bytes=new Uint8Array(await writeZip(blankWorkbookEntries()).arrayBuffer());
+      const handle=nativeHandle("敗家紀錄.xlsx",bytes);
+      const writable=await handle.createWritable();await writable.write(new Blob([bytes]));await writable.close();
+      await loadWorkbookFromHandle(handle);showToast("已建立手機本機資料");
+    }catch(err){console.error(err);alert("建立手機資料失敗：\n"+err.message);}
+    return;
+  }
   if(!("showSaveFilePicker" in window)){alert("這個瀏覽器不支援建立本機 Excel。\n請用最新版桌面 Chrome 或 Edge 開啟此 HTML。");return;}
   try{
     const handle=await window.showSaveFilePicker({suggestedName:"敗家紀錄.xlsx",types:[{description:"Excel Workbook",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}]});
@@ -735,7 +791,6 @@ async function loadWorkbookFromHandle(handle){
   }
   captureStyles();
   records=readRecords();
-  dataSource="excel";updateSourceUI();
   normalizeShippingGroups();shippingSelection.clear();
   await rememberFileHandle(handle);
   $("#fileName").textContent=fileName;
@@ -744,7 +799,6 @@ async function loadWorkbookFromHandle(handle){
   els.start.classList.add("hidden");els.app.classList.remove("hidden");
 }
 async function saveWorkbook(){
-  if(dataSource==="google")return saveGoogleSheet();
   if(!fileHandle||saving)return false;
   saving=true;updateShippingSelection();setSaveState("saving","儲存中…");
   try{
@@ -764,7 +818,7 @@ async function saveWorkbook(){
     return true;
   }catch(err){
     console.error(err);setSaveState("error","儲存失敗");
-    alert("寫回資料來源失敗：\n"+err.message+"\n\n如果檔案目前正用 Excel 開啟，請先關閉 Excel 後再試一次。");
+    alert("寫回 Excel失敗：\n"+err.message+"\n\n如果檔案目前正用 Excel 開啟，請先關閉 Excel 後再試一次。");
     return false;
   }finally{saving=false;updateShippingSelection();}
 }
@@ -842,7 +896,7 @@ function renderSummary(){
   $("#platformStats").innerHTML=arr.map(([name,val])=>`<div class="metric-row"><div class="metric-name" title="${esc(name)}">${esc(name)}</div><div class="bar"><span style="width:${Math.max(3,val/max*100)}%"></span></div><div class="metric-value">${money(val)}</div></div>`).join("")||`<div class="mini">尚無資料</div>`;
 }
 function openEditor(id=null){
-  if(saving||googleBusy)return;
+  if(saving)return;
   editingId=id;$("#modalTitle").textContent=id?"編輯紀錄":"新增紀錄";els.form.reset();
   let r=records.find(x=>x.id===id);
   if(!r)r={platform:"",status:"未購買",orderDate:new Date().toISOString().slice(0,10),arrivalMonth:new Date().getMonth()+1,product:"",productLink:"",image1:"",image2:"",payment:"到付",quantity:1,price:0,cardTotal:0,productPrice:0,transferred:0,codAmount:0,shipping:0};
@@ -884,7 +938,7 @@ function updatePriceFields(){
   });
   const grouped=records.find(r=>r.id===editingId&&r.shippingGroup);
   $("#calculatedPrice").value=money(calculatedPrice());
-  $("#calculatedPrice").nextElementSibling.textContent=grouped?.sourceRecordsJSON?"此筆由多筆合併，運費只計一次。取消合併會還原合併當時的原始紀錄。":grouped?"此筆已合併寄送：運費欄為取消合併時恢復的原運費，儲存後會按合併運費重新計算總價。":"總價會寫入資料來源的「價格」欄。";
+  $("#calculatedPrice").nextElementSibling.textContent=grouped?.sourceRecordsJSON?"此筆由多筆合併，運費只計一次。取消合併會還原合併當時的原始紀錄。":grouped?"此筆已合併寄送：運費欄為取消合併時恢復的原運費，儲存後會按合併運費重新計算總價。":"總價會寫入 Excel的「價格」欄。";
 }
 function formRecord(){
   const fd=new FormData(els.form);
@@ -933,7 +987,7 @@ els.tbody.addEventListener("change",e=>{
   if(input.checked)shippingSelection.add(input.dataset.shippingSelect);else shippingSelection.delete(input.dataset.shippingSelect);updateShippingSelection();
 });
 $("#mergeShippingBtn").addEventListener("click",()=>{
-  if(saving||googleBusy)return;
+  if(saving)return;
   const selected=selectedShippingRecords();if(selected.length<2)return;
   if(hasMixedReceiptStatus(selected)){showToast("已收到與尚未收到的紀錄不能合併，避免未付款金額誤算。");return;}
   if(selected.some(r=>r.shippingGroup)){showToast("請先取消原有的合併，再勾選新的寄送組合。");return;}
@@ -945,7 +999,7 @@ $("#mergeShippingBtn").addEventListener("click",()=>{
 });
 for(const id of ["#closeShippingBtn","#cancelShippingBtn"])$(id).addEventListener("click",()=>$("#shippingDialog").close());
 $("#shippingForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(saving||googleBusy)return;
+  e.preventDefault();if(saving)return;
   const selected=records.filter(r=>pendingShippingIds.includes(r.id));
   if(selected.length<2||selected.some(r=>r.shippingGroup||r.payment==="刷卡"))return;
   if(hasMixedReceiptStatus(selected)){showToast("已收到與尚未收到的紀錄不能合併，避免未付款金額誤算。");return;}
@@ -963,11 +1017,11 @@ $("#shippingForm").addEventListener("submit",async e=>{
   if(merged.sourceRecordsJSON.length>32767){showToast("合併資料超過 Excel 儲存上限，請減少勾選筆數。");return;}
   records=records.flatMap(r=>r.id===base.id?[merged]:pendingShippingIds.includes(r.id)?[]:[r]);
   normalizeShippingGroups();$("#shippingDialog").close();render();
-  if(await saveWorkbook()){shippingSelection.clear();showToast("已合併成一筆紀錄，運費只計一次，並寫回資料來源");}else records=before;
+  if(await saveWorkbook()){shippingSelection.clear();showToast("已合併成一筆紀錄，運費只計一次，並寫回 Excel");}else records=before;
   render();
 });
 $("#splitShippingBtn").addEventListener("click",async()=>{
-  if(saving||googleBusy)return;
+  if(saving)return;
   const groups=new Set(selectedShippingRecords().map(r=>r.shippingGroup).filter(Boolean));if(!groups.size)return;
   const before=cloneRecords();
   try{
@@ -984,7 +1038,14 @@ $("#splitShippingBtn").addEventListener("click",async()=>{
 
 /* ---------- events ---------- */
 async function chooseFile(){
-  if(saving||googleBusy)return;
+  if(saving)return;
+  if(IS_IOS_APP){
+    try{
+      const imported=await iosCall("import");
+      if(imported?.data){await loadWorkbookFromHandle(nativeHandle(imported.name||"匯入資料.xlsx",base64ToBytes(imported.data)));showToast("已匯入並儲存在手機");}
+    }catch(err){if(err.message!=="cancelled"){console.error(err);alert("匯入 Excel 失敗：\n"+err.message);}}
+    return;
+  }
   if(!("showOpenFilePicker" in window)){alert("這個瀏覽器不支援直接寫回本機檔案。\n請用最新版桌面 Chrome 或 Edge 開啟此 HTML。");return;}
   try{
     const [handle]=await window.showOpenFilePicker({multiple:false,excludeAcceptAllOption:true,types:[{description:"Excel Workbook",accept:{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}]});
@@ -997,12 +1058,13 @@ $("#switchBtn").addEventListener("click",showFileChoice);
 $("#openLastFileBtn").addEventListener("click",openLastFile);
 $("#chooseOtherExcelBtn").addEventListener("click",()=>{$("#fileChoiceDialog").close();chooseFile();});
 $("#closeFileChoiceBtn").addEventListener("click",()=>$("#fileChoiceDialog").close());
-$("#reloadBtn").addEventListener("click",async()=>{if(saving||googleBusy)return;try{if(dataSource==="google"){googleBusy=true;await loadGoogleSheet(googleSheet.id,googleSheet);showToast("已重新讀取 Google Sheets");}else if(fileHandle){await loadWorkbookFromHandle(fileHandle);showToast("已重新讀取 Excel");}}catch(err){alert("重新讀取失敗：\n"+err.message);}finally{googleBusy=false;}});
+$("#reloadBtn").addEventListener("click",async()=>{if(!fileHandle||saving)return;try{await loadWorkbookFromHandle(fileHandle);showToast("已重新讀取 Excel");}catch(err){alert("重新讀取失敗：\n"+err.message);}});
 $("#backupBtn").addEventListener("click",()=>{
   try{
-    if(dataSource==="google"){downloadGoogleBackup();return;}
     writeRecordsIntoWorksheet();worksheetEntry.data=serializeXml(worksheetDoc);workbookEntry.data=serializeXml(workbookDoc);
-    const blob=writeZip(zipEntries),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(fileName.replace(/\.xlsx$/i,"")||"敗家紀錄")+"_副本.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    const blob=writeZip(zipEntries);
+    if(IS_IOS_APP){blob.arrayBuffer().then(buffer=>iosCall("export",{name:(fileName.replace(/\.xlsx$/i,"")||"敗家紀錄")+"_備份.xlsx",data:bytesToBase64(new Uint8Array(buffer))})).catch(err=>alert("匯出失敗："+err.message));return;}
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(fileName.replace(/\.xlsx$/i,"")||"敗家紀錄")+"_副本.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }catch(err){alert("建立副本失敗："+err.message);}
 });
 [els.search,els.status,els.platform,els.month,els.payment,els.sort,els.unpaidMonth].forEach(el=>el.addEventListener("input",render));
@@ -1020,12 +1082,13 @@ function applyTheme(theme){
 $("#themeBtn").addEventListener("click",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
 try{applyTheme(localStorage.getItem("敗家紀錄-theme")||((matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"));}catch{applyTheme("light");}
 
+restoreLastFileHandle();
 $("#addBtn").addEventListener("click",()=>openEditor());
 $("#closeDialogBtn").addEventListener("click",()=>els.dialog.close());
 $("#cancelBtn").addEventListener("click",()=>els.dialog.close());
 
 els.form.addEventListener("submit",async e=>{
-  e.preventDefault();if(saving||googleBusy)return;
+  e.preventDefault();if(saving)return;
   const before=cloneRecords(),rec=formRecord();
   if(editingId){const i=records.findIndex(r=>r.id===editingId);if(i>=0){
     const old=records[i];
@@ -1034,22 +1097,21 @@ els.form.addEventListener("submit",async e=>{
   }}else records.push(rec);
   normalizeShippingGroups();
   render();els.dialog.close();
-  if(await saveWorkbook())showToast(editingId?"已更新並寫回資料來源":"已新增並寫回資料來源");
+  if(await saveWorkbook())showToast(editingId?"已更新並寫回 Excel":"已新增並寫回 Excel");
   else{records=before;render();}
 });
 
 els.tbody.addEventListener("click",async e=>{
   const edit=e.target.closest("[data-edit]"),del=e.target.closest("[data-delete]");
   if(edit)openEditor(edit.dataset.edit);
-  if(del&&!saving&&!googleBusy){
+  if(del&&!saving){
     const r=records.find(x=>x.id===del.dataset.delete);if(!r)return;
-    if(confirm(`確定刪除「${r.product}」？\n刪除後會直接寫回資料來源。`)){
+    if(confirm(`確定刪除「${r.product}」？\n刪除後會直接寫回 Excel。`)){
       const before=cloneRecords();records=records.filter(x=>x.id!==r.id);normalizeShippingGroups();render();
-      if(await saveWorkbook())showToast("已刪除並寫回資料來源");else{records=before;render();}
+      if(await saveWorkbook())showToast("已刪除並寫回 Excel");else{records=before;render();}
     }
   }
 });
 </script>
-<script src="google-sheets.js"></script>
 </body>
 </html>

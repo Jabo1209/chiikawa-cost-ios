@@ -1,22 +1,14 @@
-# Dependencies
-node_modules/
-
-# Personal purchase records and workbook backups
+# Personal purchase records and backups
 *.xlsx
 *.xls
 *.xlsm
-*.csv
-*.tsv
 ~$*
 
-# Generated reports and temporary checks
+# Local dependencies, generated files and credentials
+node_modules/
 outputs/
 _site/
-_analyze_unpaid.mjs
-_workbook_edit.mjs
 _test_*.cjs
-
-# Local credentials and environment settings
 .env
 .env.*
 !.env.example
@@ -25,9 +17,13 @@ client_secret*.json
 service-account*.json
 *.pem
 *.key
-
-# Logs and operating system files
 *.log
-.DS_Store
 Thumbs.db
+.DS_Store
 Desktop.ini
+
+# Xcode local build output and user state
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
