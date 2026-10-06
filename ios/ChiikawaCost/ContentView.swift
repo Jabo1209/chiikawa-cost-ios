@@ -362,6 +362,7 @@ private struct PlatformIcon: View {
         if normalized.contains("doorzo") { return "platform-doorzo" }
         if normalized.contains("line") { return "platform-line" }
         if normalized.contains("threads") { return "platform-threads" }
+        if normalized.contains("吉伊卡哇官網") { return "platform-chiikawa-official" }
         return nil
     }
     var body: some View {
@@ -370,7 +371,10 @@ private struct PlatformIcon: View {
             if received {
                 Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
             } else if let assetName {
-                Image(assetName).resizable().scaledToFit().padding(7)
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(assetName == "platform-chiikawa-official" ? 2 : 7)
             } else {
                 Image(systemName: "storefront.fill").font(.title3).foregroundStyle(UsagiTheme.accentPink)
             }
@@ -394,7 +398,7 @@ private struct RecordEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var record: PurchaseRecord
     let onSave: (PurchaseRecord) -> Void
-    private let platforms = ["煤爐", "doorzo", "Facebook社團", "Line代購", "Threads"]
+    private let platforms = ["煤爐", "doorzo", "Facebook社團", "Line代購", "Threads", "吉伊卡哇官網"]
     init(record: PurchaseRecord, onSave: @escaping (PurchaseRecord) -> Void) {
         var initialRecord = record
         if initialRecord.platform.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
