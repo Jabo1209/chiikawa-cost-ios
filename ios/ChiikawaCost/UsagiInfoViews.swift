@@ -1,0 +1,110 @@
+import SwiftUI
+
+struct UsagiUpdatesView: View {
+    @State private var entries: [UsagiUpdate] = []
+    @State private var isLoading = true
+    @State private var unavailable = false
+
+    var body: some View {
+        List {
+            if isLoading {
+                HStack { Spacer(); ProgressView("載入更新紀錄…"); Spacer() }
+                    .listRowBackground(Color.clear)
+            } else if unavailable {
+                Text("更新紀錄暫時無法載入，請稍後再試。")
+                    .foregroundColor(UsagiTheme.mutedText)
+                    .listRowBackground(Color.clear)
+            } else if entries.isEmpty {
+                Text("還沒有任何更新紀錄。")
+                    .foregroundColor(UsagiTheme.mutedText)
+                    .listRowBackground(Color.clear)
+            } else {
+                ForEach(entries) { entry in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(entry.publishedOn).font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.accentPink)
+                        Text(entry.body).font(.body).foregroundColor(UsagiTheme.text)
+                    }
+                    .padding(.vertical, 8)
+                    .listRowBackground(UsagiTheme.surface)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(UsagiTheme.background)
+        .navigationTitle("更新紀錄")
+        .task { await load() }
+    }
+
+    private func load() async {
+        defer { isLoading = false }
+        let url = URL(string: "https://srmozpwnvwvgcjqnblpc.supabase.co/rest/v1/updates?select=id,published_on,body&order=published_on.desc,id.desc")!
+        var request = URLRequest(url: url)
+        request.setValue("sb_publishable_PZwqT9KsTej4-w9KGhZYMw_CntvG8DS", forHTTPHeaderField: "apikey")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+            entries = try JSONDecoder().decode([UsagiUpdate].self, from: data)
+        } catch { unavailable = true }
+    }
+}
+
+private struct UsagiUpdate: Identifiable, Decodable {
+    let id: Int
+    let publishedOn: String
+    let body: String
+    enum CodingKeys: String, CodingKey { case id; case publishedOn = "published_on"; case body }
+}
+
+struct UsagiAboutView: View {
+    var body: some View {
+        UsagiInfoPage(title: "關於本站") {
+            Text("兔兔收藏圖鑑").font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text)
+            Text("這是一個整理兔兔（烏薩奇）收藏的粉絲工具，讓你可以瀏覽圖鑑、記錄收藏與製作分享護照。")
+            Text("本網站為非官方粉絲收藏工具，與ナガノ（Nagano）及相關權利人無任何官方關聯、合作或背書。")
+        }
+    }
+}
+
+struct UsagiPrivacyView: View {
+    var body: some View {
+        UsagiInfoPage(title: "隱私權政策") {
+            Text("本機收藏會先儲存在你的裝置。只有在登入並確認同步後，收藏狀態才會寫入 Supabase 會員資料。")
+            Text("App 不會將花費紀錄上傳到圖鑑服務；花費資料仍由本機資料庫管理。")
+            Text("Google 登入由 Supabase Auth 處理，App 不會接觸你的 Google 密碼。")
+        }
+    }
+}
+
+struct UsagiTermsView: View {
+    var body: some View {
+        UsagiInfoPage(title: "服務條款") {
+            Text("本工具提供收藏整理與分享功能，內容與圖片可能隨圖鑑資料更新而變動。")
+            Text("分享護照是收藏快照，不代表官方商品資訊、價格或存貨狀態。")
+            Text("請勿將本工具用於侵犯他人權利或散播未經授權的內容。")
+        }
+    }
+}
+
+private struct UsagiInfoPage<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title).font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
+                content.font(.body).foregroundColor(UsagiTheme.mutedText).lineSpacing(5)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(UsagiTheme.background.ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

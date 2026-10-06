@@ -58,6 +58,11 @@ struct CatalogView: View {
                         } else {
                             Button("Google 登入") { showingLogin = true }
                         }
+                        Divider()
+                        NavigationLink("更新紀錄") { UsagiUpdatesView() }
+                        NavigationLink("關於本站") { UsagiAboutView() }
+                        NavigationLink("隱私權政策") { UsagiPrivacyView() }
+                        NavigationLink("服務條款") { UsagiTermsView() }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .foregroundColor(UsagiTheme.text)
