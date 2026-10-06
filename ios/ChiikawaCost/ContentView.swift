@@ -80,7 +80,11 @@ struct ContentView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(UsagiTheme.background)
             .navigationTitle("敗家紀錄")
-            .searchable(text: $searchText, prompt: "搜尋商品或平台")
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "搜尋商品或平台"
+            )
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button { importing = true } label: {
