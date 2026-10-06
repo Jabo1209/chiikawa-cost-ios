@@ -686,11 +686,11 @@ private struct CatalogCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(UsagiTheme.surfaceSoft)
                 CachedCatalogImage(path: item.img)
-                .frame(maxWidth: .infinity)
-                .frame(height: 164)
-                .clipped()
-                .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 118, height: 118)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 HStack(spacing: 5) {
                     if wanted { Image(systemName: "heart.fill") }
@@ -702,14 +702,31 @@ private struct CatalogCard: View {
                 .background(collected ? UsagiTheme.accentPink : UsagiTheme.accent, in: Capsule())
                 .padding(7)
             }
+            .overlay(alignment: .topLeading) {
+                Button(action: onTap) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(UsagiTheme.accentPink)
+                        .padding(7)
+                        .background(UsagiTheme.surface, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(6)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 136)
+
             Text(item.name)
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(UsagiTheme.text)
                 .lineLimit(2)
-                .frame(height: 42, alignment: .topLeading)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38, alignment: .top)
             if let size = item.size, !size.isEmpty {
                 Text(size).font(.caption).foregroundColor(UsagiTheme.mutedText).lineLimit(1)
-                    .frame(height: 18, alignment: .topLeading)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 18, alignment: .top)
             } else {
                 Color.clear.frame(height: 18)
             }
@@ -717,7 +734,6 @@ private struct CatalogCard: View {
                 Button(action: onCollect) { Image(systemName: collected ? "checkmark.circle.fill" : "circle") }
                 Button(action: onWant) { Image(systemName: wanted ? "heart.fill" : "heart") }
                 Spacer()
-                Button(action: onTap) { Image(systemName: "info.circle") }
             }
             .font(.subheadline)
             .foregroundColor(UsagiTheme.accentPink)
