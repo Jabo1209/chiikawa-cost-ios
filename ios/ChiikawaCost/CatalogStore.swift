@@ -1,0 +1,161 @@
+import Foundation
+import Combine
+
+struct CatalogItem: Identifiable, Codable, Equatable {
+    let id: Int
+    let type: String?
+    let name: String
+    let img: String
+    let size: String?
+    let createdAt: String?
+}
+
+struct CatalogTab: Identifiable, Codable, Equatable {
+    var id: String { name }
+    let name: String
+    let icon: String?
+    let color: String?
+    let items: [CatalogItem]
+}
+
+struct SiteCatalog: Codable, Equatable {
+    let siteTitle: String
+    let subtitle: String?
+    let logo: String?
+    let tabs: [CatalogTab]
+}
+
+@MainActor
+final class CatalogStore: ObservableObject {
+    @Published private(set) var catalog: SiteCatalog?
+    @Published private(set) var isLoading = false
+    @Published var errorMessage: String?
+    @Published var selectedTabName: String?
+    @Published var searchText = ""
+    @Published var filter: CatalogFilter = .all
+
+    private let endpoint = URL(string: "https://usagi-dex.vercel.app/api/catalog")!
+
+    init() {
+        loadCachedCatalog()
+        Task { await refresh() }
+    }
+
+    var selectedTab: CatalogTab? {
+        guard let catalog else { return nil }
+        return catalog.tabs.first { $0.name == selectedTabName } ?? catalog.tabs.first
+    }
+
+    func refresh() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            var request = URLRequest(url: endpoint)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw URLError(.badServerResponse)
+            }
+            let decoded = try JSONDecoder().decode(SiteCatalog.self, from: data)
+            catalog = decoded
+            selectedTabName = selectedTabName.flatMap { name in decoded.tabs.contains { $0.name == name } ? name : nil } ?? decoded.tabs.first?.name
+            persist(decoded)
+            errorMessage = nil
+        } catch {
+            if catalog == nil { errorMessage = "圖鑑目前無法載入，請確認網路後重試。" }
+        }
+    }
+
+    func visibleItems(in tab: CatalogTab, collectedIDs: Set<Int>, wantedIDs: Set<Int>) -> [CatalogItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return tab.items.filter { item in
+            let searchable = [item.name, item.type ?? "", item.size ?? ""].joined(separator: " ").lowercased()
+            let matchesSearch = query.isEmpty || searchable.contains(query)
+            let matchesFilter: Bool
+            switch filter {
+            case .all: matchesFilter = true
+            case .collected: matchesFilter = collectedIDs.contains(item.id)
+            case .uncollected: matchesFilter = !collectedIDs.contains(item.id)
+            case .wanted: matchesFilter = wantedIDs.contains(item.id)
+            }
+            return matchesSearch && matchesFilter
+        }
+    }
+
+    private var cacheURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("usagi-catalog.json")
+    }
+
+    private func loadCachedCatalog() {
+        do {
+            guard FileManager.default.fileExists(atPath: cacheURL.path) else { return }
+            let cached = try JSONDecoder().decode(SiteCatalog.self, from: Data(contentsOf: cacheURL))
+            catalog = cached
+            selectedTabName = cached.tabs.first?.name
+        } catch {
+            errorMessage = "手機內的圖鑑快取無法讀取。"
+        }
+    }
+
+    private func persist(_ catalog: SiteCatalog) {
+        do {
+            try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(catalog).write(to: cacheURL, options: .atomic)
+        } catch {
+            errorMessage = "圖鑑快取儲存失敗。"
+        }
+    }
+}
+
+enum CatalogFilter: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case collected = "已收藏"
+    case uncollected = "未收藏"
+    case wanted = "想收"
+    var id: String { rawValue }
+}
+
+@MainActor
+final class CollectionStore: ObservableObject {
+    @Published private(set) var collectedIDs: Set<Int> = []
+    @Published private(set) var wantedIDs: Set<Int> = []
+
+    private var fileURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("usagi-collection.json")
+    }
+
+    init() { load() }
+
+    func toggleCollected(_ id: Int) {
+        if collectedIDs.contains(id) { collectedIDs.remove(id) } else { collectedIDs.insert(id) }
+        persist()
+    }
+
+    func toggleWanted(_ id: Int) {
+        if wantedIDs.contains(id) { wantedIDs.remove(id) } else { wantedIDs.insert(id) }
+        persist()
+    }
+
+    private struct Payload: Codable { let collected: [Int]; let wanted: [Int] }
+
+    private func load() {
+        do {
+            guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+            let payload = try JSONDecoder().decode(Payload.self, from: Data(contentsOf: fileURL))
+            collectedIDs = Set(payload.collected)
+            wantedIDs = Set(payload.wanted)
+        } catch { /* A corrupt cache should not prevent the catalogue from opening. */ }
+    }
+
+    private func persist() {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let payload = Payload(collected: collectedIDs.sorted(), wanted: wantedIDs.sorted())
+            try JSONEncoder().encode(payload).write(to: fileURL, options: .atomic)
+        } catch { /* The next local change will retry. */ }
+    }
+}
+

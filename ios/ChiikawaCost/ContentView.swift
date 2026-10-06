@@ -77,7 +77,7 @@ struct ContentView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(UsagiTheme.background)
             .navigationTitle("敗家紀錄")
             .searchable(text: $searchText, prompt: "搜尋商品或平台")
             .toolbar {
@@ -113,7 +113,7 @@ struct ContentView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: filteredRecords.map(\.id))
         }
-        .tint(.indigo)
+        .tint(UsagiTheme.accentPink)
     }
 
     private func save(_ record: PurchaseRecord, isNew: Bool) {
@@ -228,8 +228,8 @@ private struct SummaryPanel: View {
         }
         .foregroundStyle(.white)
         .padding(18)
-        .background(LinearGradient(colors: [.indigo, Color(red: 0.53, green: 0.35, blue: 0.92)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: .indigo.opacity(0.18), radius: 16, y: 8)
+        .background(LinearGradient(colors: [UsagiTheme.accentPink, Color(hex: 0xCFAE9E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .shadow(color: UsagiTheme.accentPink.opacity(0.18), radius: 16, y: 8)
     }
 }
 
@@ -290,7 +290,7 @@ private struct FilterBar: View {
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 9)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                            .background(UsagiTheme.surface, in: Capsule())
                     }
                 }
                 .padding(.vertical, 1)
@@ -303,13 +303,13 @@ private struct FilterMenu: View {
     let title: String; let icon: String; let values: [String]; @Binding var selection: String
     var body: some View {
         Menu { ForEach(values, id: \.self) { value in Button { selection = value } label: { if value == selection { Label(value, systemImage: "checkmark") } else { Text(value) } } } }
-        label: { Label(title, systemImage: icon).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule()) }
+        label: { Label(title, systemImage: icon).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(UsagiTheme.surface, in: Capsule()) }
     }
 }
 
 private struct RecordRow: View {
     let record: PurchaseRecord
-    private var badgeColor: Color { record.status == "已收到" ? .green : record.status == "已購買" ? .orange : .indigo }
+    private var badgeColor: Color { record.status == "已收到" ? .green : record.status == "已購買" ? .orange : UsagiTheme.accentPink }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -330,7 +330,7 @@ private struct RecordRow: View {
             }
         }
         .padding(15)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(Color.primary.opacity(0.045), lineWidth: 1)
@@ -354,13 +354,13 @@ private struct PlatformIcon: View {
     }
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 13).fill(received ? Color.green.opacity(0.12) : Color(uiColor: .tertiarySystemFill))
+            RoundedRectangle(cornerRadius: 13).fill(received ? Color.green.opacity(0.12) : UsagiTheme.surfaceSoft)
             if received {
                 Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
             } else if let assetName {
                 Image(assetName).resizable().scaledToFit().padding(7)
             } else {
-                Image(systemName: "storefront.fill").font(.title3).foregroundStyle(.indigo)
+                Image(systemName: "storefront.fill").font(.title3).foregroundStyle(UsagiTheme.accentPink)
             }
         }.frame(width: 46, height: 46)
     }
@@ -370,7 +370,7 @@ private struct EmptyRecordsView: View {
     let hasRecords: Bool; let add: () -> Void
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: hasRecords ? "line.3.horizontal.decrease.circle" : "bag.badge.plus").font(.system(size: 42)).foregroundStyle(.indigo)
+            Image(systemName: hasRecords ? "line.3.horizontal.decrease.circle" : "bag.badge.plus").font(.system(size: 42)).foregroundStyle(UsagiTheme.accentPink)
             Text(hasRecords ? "沒有符合篩選的紀錄" : "還沒有敗家紀錄").font(.headline)
             Text(hasRecords ? "試著調整搜尋或篩選條件" : "新增第一筆，資料會安全地存在手機裡").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if !hasRecords { Button("新增紀錄", action: add).buttonStyle(.borderedProminent) }

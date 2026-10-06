@@ -6,7 +6,7 @@ struct ChiikawaCostApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppShellView()
                 .environmentObject(store)
         }
     }
