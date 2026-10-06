@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var message: String?
     @State private var deletedRecord: PurchaseRecord?
     @State private var errorMessage: String?
+    @AppStorage("usagiDarkMode") private var darkMode = false
 
     private var hasActiveFilters: Bool {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != "全部" || paymentFilter != "全部"
@@ -85,6 +86,10 @@ struct ContentView: View {
                     Menu {
                         Button { importing = true } label: { Label("匯入 Excel", systemImage: "square.and.arrow.down") }
                         Button { prepareExport() } label: { Label("匯出 Excel", systemImage: "square.and.arrow.up") }
+                        Divider()
+                        Button { darkMode.toggle() } label: {
+                            Label(darkMode ? "切換淺色模式" : "切換深色模式", systemImage: darkMode ? "sun.max" : "moon")
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                     .accessibilityLabel("資料選單")
                 }
@@ -114,6 +119,7 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.2), value: filteredRecords.map(\.id))
         }
         .tint(UsagiTheme.accentPink)
+        .preferredColorScheme(darkMode ? .dark : .light)
     }
 
     private func save(_ record: PurchaseRecord, isNew: Bool) {
