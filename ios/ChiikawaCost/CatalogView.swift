@@ -41,6 +41,7 @@ struct CatalogView: View {
                                 darkMode: $darkMode,
                                 searchText: $catalogStore.searchText,
                                 authStore: authStore,
+                                pendingCount: collectionStore.pendingChanges.count,
                                 items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items },
                                 collectionStore: collectionStore,
                                 refresh: { Task { await catalogStore.refresh() } },
@@ -52,9 +53,6 @@ struct CatalogView: View {
                                 wishList: { if authStore.isSignedIn { showingWishList = true } else { showingLogin = true } },
                                 passport: { if authStore.isSignedIn { showingPassport = true } else { showingLogin = true } }
                             )
-                        }
-                        if !collectionStore.pendingChanges.isEmpty {
-                            PendingSyncBanner(count: collectionStore.pendingChanges.count) { showingSyncPrompt = true }
                         }
                         if let tabs = catalogStore.catalog?.tabs, !tabs.isEmpty {
                             if let selectedTab = catalogStore.selectedTab {
@@ -276,6 +274,7 @@ private struct CatalogActionMenu: View {
     @Binding var darkMode: Bool
     @Binding var searchText: String
     @ObservedObject var authStore: UsagiAuthStore
+    let pendingCount: Int
     let items: [CatalogItem]
     @ObservedObject var collectionStore: CollectionStore
     let refresh: () -> Void
@@ -310,20 +309,32 @@ private struct CatalogActionMenu: View {
             NavigationLink("隱私權政策") { UsagiPrivacyView() }
             NavigationLink("服務條款") { UsagiTermsView() }
         } label: {
-            Group {
-                if authStore.isSignedIn, let avatarURL = authStore.avatarURL {
-                    AsyncImage(url: avatarURL) { phase in
-                        if let image = phase.image { image.resizable().scaledToFill() }
-                        else { Image(systemName: "person.crop.circle.fill").resizable() }
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if authStore.isSignedIn, let avatarURL = authStore.avatarURL {
+                        AsyncImage(url: avatarURL) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                            else { Image(systemName: "person.crop.circle.fill").resizable() }
+                        }
+                    } else {
+                        Image(systemName: "ellipsis.circle")
                     }
-                } else {
-                    Image(systemName: "ellipsis.circle")
+                }
+                .frame(width: 38, height: 38)
+                .clipShape(Circle())
+                .foregroundColor(UsagiTheme.text)
+                .usagiGlass(cornerRadius: 999)
+
+                if pendingCount > 0 {
+                    Text(pendingCount > 99 ? "99+" : "\(pendingCount)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 4)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(UsagiTheme.accentPink, in: Capsule())
+                        .overlay { Capsule().stroke(UsagiTheme.background, lineWidth: 2) }
                 }
             }
-            .frame(width: 38, height: 38)
-            .clipShape(Circle())
-            .foregroundColor(UsagiTheme.text)
-            .usagiGlass(cornerRadius: 999)
         }
         .menuOrder(.fixed)
     }
@@ -731,7 +742,6 @@ private struct CatalogCard: View {
                 Color.clear.frame(height: 18)
             }
             HStack(spacing: 6) {
-                Button(action: onCollect) { Image(systemName: collected ? "checkmark.circle.fill" : "circle") }
                 Button(action: onWant) { Image(systemName: wanted ? "heart.fill" : "heart") }
                 Spacer()
             }
