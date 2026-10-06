@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct CatalogView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var catalogStore = CatalogStore()
     @StateObject private var collectionStore = CollectionStore()
     @StateObject private var authStore = UsagiAuthStore()
@@ -80,6 +81,7 @@ struct CatalogView: View {
                 }
                 .background(UsagiTheme.background.ignoresSafeArea())
                 .scrollContentBackground(.hidden)
+                .refreshable { await catalogStore.refresh() }
             .onChange(of: catalogStore.selectedTabName) { name in
                 catalogStore.selectedTypeName = nil
                 if let name { withAnimation { proxy.scrollTo(name, anchor: .top) } }
@@ -143,6 +145,9 @@ struct CatalogView: View {
                 if online, authStore.isSignedIn, !collectionStore.pendingChanges.isEmpty {
                     showingSyncPrompt = true
                 }
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { Task { await catalogStore.refresh() } }
             }
     }
 

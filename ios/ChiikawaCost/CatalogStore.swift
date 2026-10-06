@@ -58,8 +58,13 @@ final class CatalogStore: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         do {
-            var request = URLRequest(url: endpoint)
+            var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
+            // Vercel's catalog route is CDN cached. A changing query key makes
+            // a foreground/manual refresh fetch the latest web catalog.
+            components.queryItems = [URLQueryItem(name: "_app_refresh", value: String(Int(Date().timeIntervalSince1970)))]
+            var request = URLRequest(url: components.url!)
             request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw URLError(.badServerResponse)
