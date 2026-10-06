@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Network
 
 struct CatalogItem: Identifiable, Codable, Equatable {
     let id: Int
@@ -264,6 +265,24 @@ final class CollectionStore: ObservableObject {
             try JSONEncoder().encode(payload).write(to: fileURL, options: .atomic)
         } catch { /* The next local change will retry. */ }
     }
+}
+
+@MainActor
+final class SyncNetworkMonitor: ObservableObject {
+    @Published private(set) var isOnline = false
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "usagi.sync.network")
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                self?.isOnline = path.status == .satisfied
+            }
+        }
+        monitor.start(queue: queue)
+    }
+
+    deinit { monitor.cancel() }
 }
 
 struct PendingCollectionChange: Identifiable, Codable, Equatable {

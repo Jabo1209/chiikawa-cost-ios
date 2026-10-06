@@ -5,6 +5,7 @@ struct CatalogView: View {
     @StateObject private var catalogStore = CatalogStore()
     @StateObject private var collectionStore = CollectionStore()
     @StateObject private var authStore = UsagiAuthStore()
+    @StateObject private var networkMonitor = SyncNetworkMonitor()
     @State private var selectedItem: CatalogItem?
     @State private var showingSyncPrompt = false
     @State private var showingLogin = false
@@ -64,7 +65,7 @@ struct CatalogView: View {
                                 collectedIDs: collectionStore.collectedIDs,
                                 wantedIDs: collectionStore.wantedIDs,
                                 onTap: { selectedItem = $0 },
-                                onCollect: collectionStore.toggleCollected,
+                                onCollect: { toggleCollected($0) },
                                 onWant: collectionStore.toggleWanted
                             )
                         } else if let errorMessage = catalogStore.errorMessage {
@@ -92,9 +93,9 @@ struct CatalogView: View {
                     isWanted: collectionStore.wantedIDs.contains(item.id),
                     canEditDetails: authStore.isSignedIn,
                     initialDetails: collectionStore.details(for: item.id),
-                    toggleCollected: { collectionStore.toggleCollected(item.id) },
+                    toggleCollected: { toggleCollected(item.id) },
                     toggleWanted: { collectionStore.toggleWanted(item.id) },
-                    saveDetails: { collectionStore.saveDetails($0, for: item.id) }
+                    saveDetails: { saveDetails($0, for: item.id) }
                 )
             }
             .alert("同步收藏", isPresented: $showingSyncPrompt) {
@@ -136,6 +137,13 @@ struct CatalogView: View {
             .task {
                 if authStore.accessToken != nil { await handleSignedInSession() }
             }
+            .onChange(of: networkMonitor.isOnline) { online in
+                // Network recovery never uploads by itself. It only asks for
+                // consent when local changes are waiting and a user is signed in.
+                if online, authStore.isSignedIn, !collectionStore.pendingChanges.isEmpty {
+                    showingSyncPrompt = true
+                }
+            }
     }
 
     private func synchronize() async {
@@ -157,6 +165,33 @@ struct CatalogView: View {
             try await uploadPendingChanges(token: token, userID: userID)
         } catch {
             authStore.errorMessage = "同步失敗：\(error.localizedDescription)"
+        }
+    }
+
+    private func toggleCollected(_ itemID: Int) {
+        collectionStore.toggleCollected(itemID)
+        uploadImmediatelyIfOnline(itemID: itemID)
+    }
+
+    private func saveDetails(_ details: CollectionDetails, for itemID: Int) {
+        collectionStore.saveDetails(details, for: itemID)
+        uploadImmediatelyIfOnline(itemID: itemID)
+    }
+
+    private func uploadImmediatelyIfOnline(itemID: Int) {
+        guard authStore.isSignedIn, networkMonitor.isOnline,
+              let change = collectionStore.pendingChanges.first(where: { $0.itemID == itemID }) else { return }
+        Task { await uploadImmediate(change) }
+    }
+
+    private func uploadImmediate(_ change: PendingCollectionChange) async {
+        guard let token = try? await authStore.ensureValidAccessToken(), let userID = authStore.userID else { return }
+        do {
+            try await SupabaseCollectionSync().upload([change], accessToken: token, userID: userID)
+            collectionStore.markSynchronized([change.itemID])
+        } catch {
+            // Keep the change in the local queue. A later network recovery will
+            // ask whether the user wants to upload it.
         }
     }
 
