@@ -38,8 +38,7 @@ struct CatalogView: View {
                             CatalogActionMenu(
                                 darkMode: $darkMode,
                                 searchText: $catalogStore.searchText,
-                                isSignedIn: authStore.isSignedIn,
-                                avatarURL: authStore.avatarURL,
+                                authStore: authStore,
                                 items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items },
                                 collectionStore: collectionStore,
                                 refresh: { Task { await catalogStore.refresh() } },
@@ -56,7 +55,6 @@ struct CatalogView: View {
                             PendingSyncBanner(count: collectionStore.pendingChanges.count) { showingSyncPrompt = true }
                         }
                         if let tabs = catalogStore.catalog?.tabs, !tabs.isEmpty {
-                            CatalogTabBar(tabs: tabs, selected: $catalogStore.selectedTabName)
                             if let selectedTab = catalogStore.selectedTab {
                                 CatalogTypeBar(types: catalogStore.typeNames(in: selectedTab), selected: $catalogStore.selectedTypeName)
                             }
@@ -237,8 +235,7 @@ private struct PendingSyncBanner: View {
 private struct CatalogActionMenu: View {
     @Binding var darkMode: Bool
     @Binding var searchText: String
-    let isSignedIn: Bool
-    let avatarURL: URL?
+    @ObservedObject var authStore: UsagiAuthStore
     let items: [CatalogItem]
     @ObservedObject var collectionStore: CollectionStore
     let refresh: () -> Void
@@ -258,7 +255,7 @@ private struct CatalogActionMenu: View {
             Button("重設圖鑑", role: .destructive, action: reset)
             Button(darkMode ? "切換淺色模式" : "切換深色模式") { darkMode.toggle() }
             Divider()
-            if isSignedIn {
+            if authStore.isSignedIn {
                 Button("同步收藏", action: sync)
                 Button("登出", role: .destructive, action: signOut)
             } else {
@@ -268,13 +265,13 @@ private struct CatalogActionMenu: View {
             Button("想收清單", action: wishList)
             Button("分享收藏護照", action: passport)
             NavigationLink("更新紀錄") { UsagiUpdatesView() }
-            NavigationLink("收藏時間軸") { CollectionTimelineView(items: items, collectionStore: collectionStore) }
+            NavigationLink("收藏時間軸") { CollectionTimelineView(items: items, collectionStore: collectionStore, authStore: authStore) }
             NavigationLink("關於本站") { UsagiAboutView() }
             NavigationLink("隱私權政策") { UsagiPrivacyView() }
             NavigationLink("服務條款") { UsagiTermsView() }
         } label: {
             Group {
-                if isSignedIn, let avatarURL {
+                if authStore.isSignedIn, let avatarURL = authStore.avatarURL {
                     AsyncImage(url: avatarURL) { phase in
                         if let image = phase.image { image.resizable().scaledToFill() }
                         else { Image(systemName: "person.crop.circle.fill").resizable() }
@@ -491,6 +488,9 @@ private struct LoginSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
         .tint(UsagiTheme.accentPink)
+        .onChange(of: authStore.isSignedIn) { signedIn in
+            if signedIn { dismiss() }
+        }
     }
 }
 

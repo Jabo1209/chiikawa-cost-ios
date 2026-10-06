@@ -74,20 +74,37 @@ struct UsagiUpdatesView: View {
 
     private func load() async {
         defer { isLoading = false }
-        let url = URL(string: "https://srmozpwnvwvgcjqnblpc.supabase.co/rest/v1/updates?select=id,published_on,body&order=published_on.desc,id.desc")!
-        var request = URLRequest(url: url)
-        request.setValue("sb_publishable_PZwqT9KsTej4-w9KGhZYMw_CntvG8DS", forHTTPHeaderField: "apikey")
+        // The web project renders this page with its server-side Supabase key.
+        // Reading the deployed page keeps native updates identical to /updates
+        // without exposing that server key in the app.
+        let url = URL(string: "https://usagi-dex.vercel.app/updates")!
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
-            entries = try JSONDecoder().decode([UsagiUpdate].self, from: data)
-            if entries.isEmpty { entries = UsagiUpdate.fallback }
+            entries = Self.parseWebUpdates(String(decoding: data, as: UTF8.self))
+            unavailable = entries.isEmpty
         } catch {
-            // Keep the page useful when the optional updates table is empty or
-            // unavailable. The catalog itself remains fully offline-capable.
-            entries = UsagiUpdate.fallback
-            unavailable = false
+            unavailable = true
         }
+    }
+
+    private static func parseWebUpdates(_ html: String) -> [UsagiUpdate] {
+        let pattern = #"<time[^>]*dateTime="([^"]+)"[^>]*>[^<]*</time>\s*<p>(.*?)</p>"#
+        guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        return expression.matches(in: html, range: range).enumerated().compactMap { index, match in
+            guard let dateRange = Range(match.range(at: 1), in: html), let bodyRange = Range(match.range(at: 2), in: html) else { return nil }
+            return UsagiUpdate(id: index, publishedOn: String(html[dateRange]), body: Self.decodeHTML(String(html[bodyRange])))
+        }
+    }
+
+    private static func decodeHTML(_ value: String) -> String {
+        value.replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&quot;", with: "\"")
     }
 }
 
@@ -97,11 +114,6 @@ private struct UsagiUpdate: Identifiable, Decodable {
     let body: String
     enum CodingKeys: String, CodingKey { case id; case publishedOn = "published_on"; case body }
 
-    static let fallback: [UsagiUpdate] = [
-        UsagiUpdate(id: 1, publishedOn: "2026-10-06", body: "原生 SwiftUI 圖鑑上線：支援離線瀏覽、收藏與待同步變更。"),
-        UsagiUpdate(id: 2, publishedOn: "2026-10-06", body: "新增 Google 登入與收藏同步，登入後上傳前會先詢問確認。"),
-        UsagiUpdate(id: 3, publishedOn: "2026-10-06", body: "更新 Liquid Glass 互動介面與收藏時間軸。")
-    ]
 }
 
 struct UsagiAboutView: View {
@@ -137,31 +149,40 @@ struct UsagiTermsView: View {
 struct CollectionTimelineView: View {
     let items: [CatalogItem]
     @ObservedObject var collectionStore: CollectionStore
+    @ObservedObject var authStore: UsagiAuthStore
+    @State private var remoteEntries: [CollectionTimelineEntry] = []
+    @State private var isLoading = true
+    @State private var selectedDate: String?
 
-    private struct Event: Identifiable {
+    fileprivate struct DayEntry: Identifiable {
         let id: String
-        let date: Date
+        let date: String
         let item: CatalogItem
-        let title: String
-        let icon: String
     }
 
-    private var events: [Event] {
+    private var dayEntries: [DayEntry] {
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        return collectionStore.collectedIDs.sorted().flatMap { id -> [Event] in
-            guard let item = byID[id] else { return [] }
+        if !remoteEntries.isEmpty {
+            return remoteEntries.compactMap { entry in
+                guard let item = byID[entry.itemID] else { return nil }
+                return DayEntry(id: entry.id, date: entry.dateKey, item: item)
+            }
+        }
+        return collectionStore.collectedIDs.compactMap { id in
+            guard let item = byID[id] else { return nil }
             let details = collectionStore.details(for: id)
-            let receivedDate = details.receivedOn ?? collectionStore.receivedDates[id]
-            var result: [Event] = []
-            if let receivedDate {
-                result.append(Event(id: "received-\(id)", date: receivedDate, item: item, title: "收到收藏", icon: "checkmark.circle.fill"))
-            }
-            if let purchaseDate = details.purchaseDate {
-                result.append(Event(id: "purchase-\(id)", date: purchaseDate, item: item, title: "購入商品", icon: "bag.fill"))
-            }
-            return result
-        }.sorted { $0.date > $1.date }
+            let date = details.receivedOn ?? collectionStore.receivedDates[id]
+            guard let date else { return nil }
+            return DayEntry(id: "local-\(id)", date: Self.key(for: date), item: item)
+        }
     }
+
+    private var grouped: [(String, [DayEntry])] {
+        let grouped = Dictionary(grouping: dayEntries, by: \.date)
+        return grouped.keys.sorted(by: >).map { ($0, grouped[$0, default: []]) }
+    }
+
+    private var selectedEntries: [DayEntry] { grouped.first(where: { $0.0 == selectedDate })?.1 ?? [] }
 
     var body: some View {
         ScrollView {
@@ -169,7 +190,11 @@ struct CollectionTimelineView: View {
                 Text("COLLECTION JOURNAL").font(.caption.weight(.bold)).tracking(1.2).foregroundColor(UsagiTheme.accentPink)
                 Text("收藏時間軸").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
                 Text("每一隻兔兔，都有值得記住的入手日。").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
-                if events.isEmpty {
+                if isLoading {
+                    ProgressView("正在整理兔兔的收藏足跡…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 80)
+                } else if dayEntries.isEmpty {
                     VStack(spacing: 10) {
                         Text("♡").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
                         Text("還沒有收藏時間軸").font(.headline).foregroundColor(UsagiTheme.text)
@@ -179,36 +204,28 @@ struct CollectionTimelineView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 80)
                 } else {
-                    ForEach(events) { event in
-                        HStack(alignment: .top, spacing: 12) {
-                            VStack(spacing: 4) {
-                                Image(systemName: event.icon)
-                                    .font(.title3)
-                                    .foregroundColor(UsagiTheme.accentPink)
-                                Rectangle()
-                                    .fill(UsagiTheme.border)
-                                    .frame(width: 1)
-                            }
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(event.title).font(.subheadline.weight(.bold)).foregroundColor(UsagiTheme.text)
-                                    Spacer()
-                                    Text(event.date.formatted(.dateTime.year().month().day()))
-                                        .font(.caption).foregroundColor(UsagiTheme.mutedText)
-                                }
-                                HStack(spacing: 10) {
-                                    CachedCatalogImage(path: event.item.img)
-                                        .frame(width: 72, height: 72)
-                                        .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(event.item.name).font(.subheadline.weight(.semibold)).foregroundColor(UsagiTheme.text)
-                                        if let size = event.item.size { Text(size).font(.caption).foregroundColor(UsagiTheme.mutedText) }
-                                    }
+                    ForEach(months, id: \.self) { month in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(monthLabel(month)).font(.headline).foregroundColor(UsagiTheme.text)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                                ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) { Text($0).font(.caption2).foregroundColor(UsagiTheme.mutedText) }
+                                ForEach(calendarCells(for: month), id: \.self) { cell in
+                                    if let date = cell {
+                                        let matches = grouped.first(where: { $0.0 == date })?.1 ?? []
+                                        Button {
+                                            guard !matches.isEmpty else { return }
+                                            selectedDate = date
+                                        } label: {
+                                            ZStack(alignment: .bottomTrailing) {
+                                                if let first = matches.first { CachedCatalogImage(path: first.item.img).frame(width: 34, height: 34).clipShape(Circle()) }
+                                                Text(String(Int(date.suffix(2)) ?? 0)).font(.caption.weight(.semibold)).foregroundColor(matches.isEmpty ? UsagiTheme.mutedText : UsagiTheme.text)
+                                            }
+                                            .frame(maxWidth: .infinity).frame(height: 48)
+                                            .background(matches.isEmpty ? UsagiTheme.surface.opacity(0.45) : UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }.buttonStyle(.plain).disabled(matches.isEmpty)
+                                    } else { Color.clear.frame(height: 48) }
                                 }
                             }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .usagiGlass(cornerRadius: UsagiTheme.cardRadius)
                         }
                     }
                 }
@@ -218,6 +235,59 @@ struct CollectionTimelineView: View {
         .background(UsagiTheme.background.ignoresSafeArea())
         .navigationTitle("收藏時間軸")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadRemoteTimeline() }
+        .sheet(isPresented: Binding(get: { selectedDate != nil }, set: { if !$0 { selectedDate = nil } })) {
+            TimelineDaySheet(date: selectedDate ?? "", entries: selectedEntries)
+        }
+    }
+
+    private var months: [String] { Array(Set(grouped.map { String($0.0.prefix(7)) })).sorted(by: >) }
+
+    private func calendarCells(for month: String) -> [String?] {
+        let parts = month.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, let first = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: 1)), let count = Calendar.current.range(of: .day, in: .month, for: first)?.count else { return [] }
+        let leading = Calendar.current.component(.weekday, from: first) - 1
+        return Array(repeating: nil, count: leading) + (1...count).map { "\(month)-\(String(format: "%02d", $0))" }
+    }
+
+    private func monthLabel(_ value: String) -> String { value.replacingOccurrences(of: "-", with: " 年 ") + " 月" }
+
+    private func loadRemoteTimeline() async {
+        defer { isLoading = false }
+        guard authStore.isSignedIn, let token = try? await authStore.ensureValidAccessToken() else { return }
+        remoteEntries = (try? await SupabaseCollectionSync().fetchTimeline(accessToken: token)) ?? []
+    }
+
+    private static func key(for date: Date) -> String {
+        let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian); formatter.dateFormat = "yyyy-MM-dd"; return formatter.string(from: date)
+    }
+}
+
+private struct TimelineDaySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let date: String
+    let entries: [CollectionTimelineView.DayEntry]
+    @State private var index = 0
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Text(date).font(.subheadline.weight(.semibold)).foregroundColor(UsagiTheme.mutedText)
+                if !entries.isEmpty {
+                    CachedCatalogImage(path: entries[index].item.img).frame(maxWidth: .infinity).frame(height: 300).background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Text(entries[index].item.name).font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text)
+                    Text(entries[index].item.size ?? "尺寸未記錄").foregroundColor(UsagiTheme.mutedText)
+                    HStack {
+                        Button("‹") { index = (index - 1 + entries.count) % entries.count }.font(.largeTitle)
+                        Text("\(index + 1) / \(entries.count)").foregroundColor(UsagiTheme.mutedText)
+                        Button("›") { index = (index + 1) % entries.count }.font(.largeTitle)
+                    }
+                }
+                Spacer()
+            }.padding(20).background(UsagiTheme.background.ignoresSafeArea())
+                .navigationTitle("收藏日")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+        }.presentationDetents([.medium, .large]).tint(UsagiTheme.accentPink)
     }
 }
 

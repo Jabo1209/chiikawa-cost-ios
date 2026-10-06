@@ -41,6 +41,21 @@ struct SupabaseCollectionSync {
         return snapshot.collectedIDs
     }
 
+    func fetchTimeline(accessToken: String) async throws -> [CollectionTimelineEntry] {
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "select", value: "item_id,received_on,created_at,status"),
+            URLQueryItem(name: "status", value: "eq.collected"),
+            URLQueryItem(name: "order", value: "received_on.desc.nullslast,created_at.desc")
+        ]
+        var request = URLRequest(url: components.url!)
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode([CollectionTimelineEntry].self, from: data)
+    }
+
     func fetchSnapshot(accessToken: String) async throws -> RemoteCollectionSnapshot {
         var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "select", value: "item_id,status,received_on,purchase_price,purchase_platform,purchase_date,shipping_fee,notes"), URLQueryItem(name: "status", value: "eq.collected")]
@@ -84,6 +99,26 @@ struct SupabaseCollectionSync {
 struct RemoteCollectionSnapshot {
     let collectedIDs: Set<Int>
     let details: [Int: CollectionDetails]
+}
+
+struct CollectionTimelineEntry: Decodable, Identifiable {
+    let itemID: Int
+    let receivedOn: String?
+    let createdAt: String
+    let status: String
+    var id: String { "\(itemID)-\(createdAt)" }
+
+    enum CodingKeys: String, CodingKey {
+        case itemID = "item_id"
+        case receivedOn = "received_on"
+        case createdAt = "created_at"
+        case status
+    }
+
+    var dateKey: String {
+        if let receivedOn, !receivedOn.isEmpty { return receivedOn }
+        return String(createdAt.prefix(10))
+    }
 }
 
 private extension Date {
