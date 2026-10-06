@@ -79,7 +79,6 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(UsagiTheme.background)
-            .navigationTitle("敗家紀錄")
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
