@@ -46,9 +46,12 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
                 defer { self.isSigningIn = false; self.authSession = nil }
                 do {
                     if let error { throw error }
-                    guard let callbackURL, let code = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-                        throw URLError(.userAuthenticationRequired)
+                    guard let callbackURL else { throw AuthFlowError.missingCallback }
+                    let parameters = Self.callbackParameters(from: callbackURL)
+                    if let providerError = parameters["error"] {
+                        throw AuthFlowError.provider(parameters["error_description"] ?? providerError)
                     }
+                    guard let code = parameters["code"] else { throw AuthFlowError.missingCode }
                     try await self.exchange(code: code, verifier: verifier)
                 } catch { self.errorMessage = "登入失敗：\(error.localizedDescription)" }
             }
@@ -124,6 +127,32 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
     }
 
     private struct AuthUser: Decodable { let id: String }
+
+    private enum AuthFlowError: LocalizedError {
+        case missingCallback
+        case missingCode
+        case provider(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .missingCallback: return "沒有收到登入回呼，請確認 App 的 URL Scheme 與 Supabase Redirect URL。"
+            case .missingCode: return "登入服務沒有回傳授權碼。請確認 Google OAuth Client 與 Supabase Google Provider 設定。"
+            case .provider(let message): return message
+            }
+        }
+    }
+
+    private static func callbackParameters(from url: URL) -> [String: String] {
+        var values: [String: String] = [:]
+        if let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
+            for item in items { values[item.name] = item.value ?? "" }
+        }
+        if let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment,
+           let fragmentComponents = URLComponents(string: "?\(fragment)") {
+            for item in fragmentComponents.queryItems ?? [] { values[item.name] = item.value ?? "" }
+        }
+        return values
+    }
 
     private static func randomVerifier() -> String {
         base64URL((0..<32).map { _ in UInt8.random(in: 0...255) })
