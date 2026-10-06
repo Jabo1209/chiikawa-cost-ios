@@ -501,8 +501,6 @@ private struct CatalogTabBar: View {
                             .foregroundColor(selected == tab.name ? .white : UsagiTheme.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
-                            .background(selected == tab.name ? UsagiTheme.accentPink : UsagiTheme.surface, in: Capsule())
-                            .overlay { Capsule().stroke(selected == tab.name ? .clear : UsagiTheme.border, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
                     .usagiGlass(cornerRadius: 999, tint: selected == tab.name ? UsagiTheme.accentPink : nil)
@@ -525,7 +523,6 @@ private struct CatalogFilterBar: View {
                             .foregroundColor(selection == filter ? UsagiTheme.accentPink : UsagiTheme.mutedText)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 7)
-                            .background(selection == filter ? UsagiTheme.accentPinkSoft : UsagiTheme.surfaceSoft, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .usagiGlass(cornerRadius: 999, tint: selection == filter ? UsagiTheme.accentPinkSoft : nil)
@@ -545,10 +542,16 @@ private struct CatalogTypeBar: View {
                 Button("全部") { selected = nil }
                     .font(.caption.weight(.semibold))
                     .foregroundColor(selected == nil ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .usagiGlass(cornerRadius: 999, tint: selected == nil ? UsagiTheme.accentPinkSoft : nil)
                 ForEach(types, id: \.self) { type in
                     Button(type) { selected = type }
                         .font(.caption.weight(.semibold))
                         .foregroundColor(selected == type ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .usagiGlass(cornerRadius: 999, tint: selected == type ? UsagiTheme.accentPinkSoft : nil)
                 }
             }
         }
