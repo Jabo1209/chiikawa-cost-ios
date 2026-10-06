@@ -52,9 +52,10 @@ struct CatalogView: View {
                     .padding(.bottom, 28)
                 }
                 .background(UsagiTheme.background.ignoresSafeArea())
-                .onChange(of: catalogStore.selectedTabName) { name in
-                    if let name { withAnimation { proxy.scrollTo(name, anchor: .top) } }
-                }
+            .onChange(of: catalogStore.selectedTabName) { name in
+                catalogStore.selectedTypeName = nil
+                if let name { withAnimation { proxy.scrollTo(name, anchor: .top) } }
+            }
             }
             .navigationTitle("兔兔收藏圖鑑")
             .navigationBarTitleDisplayMode(.inline)
@@ -133,11 +134,11 @@ struct CatalogView: View {
             .tint(UsagiTheme.accentPink)
             .preferredColorScheme(darkMode ? .dark : .light)
             .onChange(of: authStore.accessToken) { token in
-                guard let token else { return }
-                Task { await loadRemoteCollection() }
+                guard token != nil else { return }
+                Task { await handleSignedInSession() }
             }
             .task {
-                if authStore.accessToken != nil { await loadRemoteCollection() }
+                if authStore.accessToken != nil { await handleSignedInSession() }
             }
     }
 
@@ -198,6 +199,15 @@ struct CatalogView: View {
             collectionStore.applyRemoteDetails(snapshot.details)
         } catch {
             authStore.errorMessage = "讀取雲端收藏失敗：\(error.localizedDescription)"
+        }
+    }
+
+    private func handleSignedInSession() async {
+        if collectionStore.pendingChanges.isEmpty {
+            await loadRemoteCollection()
+        } else {
+            // 登入後保留手機上的離線狀態，先詢問使用者是否要上傳，避免被雲端快照覆蓋。
+            showingSyncPrompt = true
         }
     }
 
