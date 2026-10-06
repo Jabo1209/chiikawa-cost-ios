@@ -41,7 +41,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         ]
         guard let url = components.url else { isSigningIn = false; return }
 
-        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "chiikawacost") { [weak self] callbackURL, error in
+        let completion: (URL?, Error?) -> Void = { [weak self] callbackURL, error in
             guard let self else { return }
             Task { @MainActor in
                 defer { self.isSigningIn = false; self.authSession = nil }
@@ -56,6 +56,12 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
                     try await self.exchange(code: code, verifier: verifier)
                 } catch { self.errorMessage = "登入失敗：\(error.localizedDescription)" }
             }
+        }
+        let session: ASWebAuthenticationSession
+        if #available(iOS 17.4, *) {
+            session = ASWebAuthenticationSession(url: url, callback: .customScheme("chiikawacost"), completionHandler: completion)
+        } else {
+            session = ASWebAuthenticationSession(url: url, callbackURLScheme: "chiikawacost", completionHandler: completion)
         }
         session.presentationContextProvider = self
         // Supabase Auth accepts the publishable key on the authorize request.
