@@ -64,11 +64,9 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             session = ASWebAuthenticationSession(url: url, callbackURLScheme: "chiikawacost", completionHandler: completion)
         }
         session.presentationContextProvider = self
-        // Supabase Auth accepts the publishable key on the authorize request.
-        // ASWebAuthenticationSession supports custom headers for this initial load.
-        if #available(iOS 17.4, *) {
-            session.additionalHeaderFields = ["apikey": publishableKey]
-        }
+        // The publishable key is already included in the authorization URL.
+        // Avoid custom WebAuthenticationSession headers, which can be rejected
+        // by newer iOS builds before the provider page is shown.
         session.prefersEphemeralWebBrowserSession = false
         authSession = session
         guard session.canStart else {
@@ -105,7 +103,9 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw Self.httpError(response: response, data: data)
+        }
         try store(try JSONDecoder().decode(AuthResponse.self, from: data))
         guard let accessToken else { throw URLError(.userAuthenticationRequired) }
         return accessToken
@@ -125,7 +125,9 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["auth_code": code, "code_verifier": verifier])
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw Self.httpError(response: response, data: data)
+        }
         let decoded = try JSONDecoder().decode(AuthResponse.self, from: data)
         try store(decoded)
     }
@@ -154,12 +156,14 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         case missingCallback
         case missingCode
         case provider(String)
+        case http(status: Int, message: String)
 
         var errorDescription: String? {
             switch self {
             case .missingCallback: return "沒有收到登入回呼，請確認 App 的 URL Scheme 與 Supabase Redirect URL。"
             case .missingCode: return "登入服務沒有回傳授權碼。請確認 Google OAuth Client 與 Supabase Google Provider 設定。"
             case .provider(let message): return message
+            case .http(let status, let message): return "Supabase 登入失敗（HTTP \(status)）：\(message)"
             }
         }
     }
@@ -174,6 +178,21 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             for item in fragmentComponents.queryItems ?? [] { values[item.name] = item.value ?? "" }
         }
         return values
+    }
+
+    private static func httpError(response: URLResponse, data: Data) -> Error {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let body = String(data: data, encoding: .utf8) ?? ""
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let message = (json["msg"] as? String)
+                ?? (json["message"] as? String)
+                ?? (json["error_description"] as? String)
+                ?? (json["error"] as? String)
+            if let message, !message.isEmpty {
+                return AuthFlowError.http(status: status, message: message)
+            }
+        }
+        return AuthFlowError.http(status: status, message: body.isEmpty ? "伺服器沒有提供詳細訊息" : body)
     }
 
     private static func randomVerifier() -> String {
