@@ -31,6 +31,7 @@ final class CatalogStore: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     @Published var selectedTabName: String?
+    @Published var selectedTypeName: String?
     @Published var searchText = ""
     @Published var filter: CatalogFilter = .all
 
@@ -44,6 +45,11 @@ final class CatalogStore: ObservableObject {
     var selectedTab: CatalogTab? {
         guard let catalog else { return nil }
         return catalog.tabs.first { $0.name == selectedTabName } ?? catalog.tabs.first
+    }
+
+    func typeNames(in tab: CatalogTab) -> [String] {
+        var seen = Set<String>()
+        return tab.items.compactMap(\.type).filter { seen.insert($0).inserted }
     }
 
     func refresh() async {
@@ -60,6 +66,7 @@ final class CatalogStore: ObservableObject {
             let decoded = try JSONDecoder().decode(SiteCatalog.self, from: data)
             catalog = decoded
             selectedTabName = selectedTabName.flatMap { name in decoded.tabs.contains { $0.name == name } ? name : nil } ?? decoded.tabs.first?.name
+            selectedTypeName = nil
             persist(decoded)
             errorMessage = nil
         } catch {
@@ -70,6 +77,7 @@ final class CatalogStore: ObservableObject {
     func visibleItems(in tab: CatalogTab, collectedIDs: Set<Int>, wantedIDs: Set<Int>) -> [CatalogItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return tab.items.filter { item in
+            let matchesType = selectedTypeName == nil || item.type == selectedTypeName
             let searchable = [item.name, item.type ?? "", item.size ?? ""].joined(separator: " ").lowercased()
             let matchesSearch = query.isEmpty || searchable.contains(query)
             let matchesFilter: Bool
@@ -79,7 +87,7 @@ final class CatalogStore: ObservableObject {
             case .uncollected: matchesFilter = !collectedIDs.contains(item.id)
             case .wanted: matchesFilter = wantedIDs.contains(item.id)
             }
-            return matchesSearch && matchesFilter
+            return matchesType && matchesSearch && matchesFilter
         }
     }
 
@@ -94,6 +102,7 @@ final class CatalogStore: ObservableObject {
             let cached = try JSONDecoder().decode(SiteCatalog.self, from: Data(contentsOf: cacheURL))
             catalog = cached
             selectedTabName = cached.tabs.first?.name
+            selectedTypeName = nil
         } catch {
             errorMessage = "手機內的圖鑑快取無法讀取。"
         }
@@ -142,6 +151,15 @@ final class CollectionStore: ObservableObject {
             receivedDates[id] = Date()
         }
         recordPendingChange(for: id)
+        persist()
+    }
+
+    func resetCollected(_ ids: [Int]) {
+        for id in ids where collectedIDs.contains(id) {
+            collectedIDs.remove(id)
+            receivedDates.removeValue(forKey: id)
+            recordPendingChange(for: id)
+        }
         persist()
     }
 

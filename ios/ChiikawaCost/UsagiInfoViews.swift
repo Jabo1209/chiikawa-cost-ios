@@ -1,5 +1,42 @@
 import SwiftUI
 
+struct UsagiHelpSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("這個圖鑑怎麼用").font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text)
+                    helpRow("✓", "點卡片或按勾選按鈕", "收到的商品就點一下，卡片會亮起來並打勾，再點一次取消。未登入會保存在這台手機。")
+                    helpRow("≡", "分類與搜尋", "上方分類捷徑可以快速跳到商品類型，也可以搜尋名稱、尺寸或分類。")
+                    helpRow("♡", "想收清單", "登入後挑選想要的商品，可以產生圖片；不會改動你的收藏。")
+                    helpRow("✦", "收藏護照", "登入後把目前已擁有的商品做成唯讀分享連結。")
+                    helpRow("↺", "重設目前分類", "清除目前分類的收藏勾選；登入後仍會先留在手機，需確認才同步。")
+                    Text("收藏變更會離線保留。只有你按下確認同步後，才會上傳到會員帳號。")
+                        .font(.subheadline).foregroundColor(UsagiTheme.mutedText)
+                }
+                .padding(22)
+            }
+            .background(UsagiTheme.background.ignoresSafeArea())
+            .navigationTitle("說明")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+        }
+        .tint(UsagiTheme.accentPink)
+    }
+
+    private func helpRow(_ symbol: String, _ title: String, _ body: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(symbol).font(.title3.weight(.bold)).foregroundColor(UsagiTheme.accentPink).frame(width: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline).foregroundColor(UsagiTheme.text)
+                Text(body).font(.subheadline).foregroundColor(UsagiTheme.mutedText)
+            }
+        }
+    }
+}
+
 struct UsagiUpdatesView: View {
     @State private var entries: [UsagiUpdate] = []
     @State private var isLoading = true

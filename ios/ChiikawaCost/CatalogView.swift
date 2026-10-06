@@ -14,6 +14,9 @@ struct CatalogView: View {
     @State private var showingPassport = false
     @State private var showingConflictPrompt = false
     @State private var conflictSnapshot: RemoteCollectionSnapshot?
+    @State private var showingHelp = false
+    @State private var showingResetPrompt = false
+    @AppStorage("usagiDarkMode") private var darkMode = false
 
     var body: some View {
         NavigationStack {
@@ -26,6 +29,9 @@ struct CatalogView: View {
                         }
                         if let tabs = catalogStore.catalog?.tabs, !tabs.isEmpty {
                             CatalogTabBar(tabs: tabs, selected: $catalogStore.selectedTabName)
+                            if let selectedTab = catalogStore.selectedTab {
+                                CatalogTypeBar(types: catalogStore.typeNames(in: selectedTab), selected: $catalogStore.selectedTypeName)
+                            }
                             CatalogFilterBar(selection: $catalogStore.filter)
                             CatalogGrid(
                                 items: catalogStore.visibleItems(in: catalogStore.selectedTab ?? tabs[0], collectedIDs: collectionStore.collectedIDs, wantedIDs: collectionStore.wantedIDs),
@@ -57,6 +63,9 @@ struct CatalogView: View {
                     Menu {
                         Button("重新整理") { Task { await catalogStore.refresh() } }
                         Button("清除搜尋") { catalogStore.searchText = "" }
+                        Button("說明") { showingHelp = true }
+                        Button("重設目前分類", role: .destructive) { showingResetPrompt = true }
+                        Button(darkMode ? "切換淺色模式" : "切換深色模式") { darkMode.toggle() }
                         Divider()
                         if authStore.isSignedIn {
                             Button("同步收藏") { showingSyncPrompt = true }
@@ -65,8 +74,8 @@ struct CatalogView: View {
                             Button("Google 登入") { showingLogin = true }
                         }
                         Divider()
-                        Button("想收清單") { showingWishList = true }
-                        Button("分享收藏護照") { showingPassport = true }
+                        Button("想收清單") { if authStore.isSignedIn { showingWishList = true } else { showingLogin = true } }
+                        Button("分享收藏護照") { if authStore.isSignedIn { showingPassport = true } else { showingLogin = true } }
                         NavigationLink("更新紀錄") { UsagiUpdatesView() }
                         NavigationLink("收藏時間軸") { CollectionTimelineView(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, collectionStore: collectionStore) }
                         NavigationLink("關於本站") { UsagiAboutView() }
@@ -106,6 +115,13 @@ struct CatalogView: View {
             } message: {
                 Text("這些商品在其他裝置上也有變更。請選擇要保留哪一邊的收藏狀態。")
             }
+            .alert("重設目前分類？", isPresented: $showingResetPrompt) {
+                Button("取消", role: .cancel) {}
+                Button("重設收藏", role: .destructive) { resetCurrentType() }
+            } message: {
+                Text("會清除目前分類的收藏勾選。登入後的變更仍需另外確認同步。")
+            }
+            .sheet(isPresented: $showingHelp) { UsagiHelpSheet() }
             .sheet(isPresented: $showingLogin) { LoginSheet(authStore: authStore) }
             .sheet(isPresented: $showingWishList) {
                 WishListSheet(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, selectedIDs: $wishIDs)
@@ -182,6 +198,14 @@ struct CatalogView: View {
         } catch {
             authStore.errorMessage = "讀取雲端收藏失敗：\(error.localizedDescription)"
         }
+    }
+
+    private func resetCurrentType() {
+        guard let tab = catalogStore.selectedTab else { return }
+        let ids = tab.items
+            .filter { catalogStore.selectedTypeName == nil || $0.type == catalogStore.selectedTypeName }
+            .map(\.id)
+        collectionStore.resetCollected(ids)
     }
 }
 
@@ -265,6 +289,7 @@ private struct WishListSheet: View {
         }
         .presentationDetents([.large])
         .tint(UsagiTheme.accentPink)
+        .preferredColorScheme(darkMode ? .dark : .light)
     }
 
     private func renderPreview() {
@@ -480,6 +505,26 @@ private struct CatalogFilterBar: View {
                             .background(selection == filter ? UsagiTheme.accentPinkSoft : UsagiTheme.surfaceSoft, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+private struct CatalogTypeBar: View {
+    let types: [String]
+    @Binding var selected: String?
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button("全部") { selected = nil }
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(selected == nil ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                ForEach(types, id: \.self) { type in
+                    Button(type) { selected = type }
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(selected == type ? UsagiTheme.accentPink : UsagiTheme.mutedText)
                 }
             }
         }
