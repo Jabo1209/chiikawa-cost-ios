@@ -105,18 +105,19 @@ struct CatalogView: View {
             .tint(UsagiTheme.accentPink)
             .onChange(of: authStore.accessToken) { token in
                 guard let token else { return }
-                Task { await loadRemoteCollection(token: token) }
+                Task { await loadRemoteCollection() }
             }
             .task {
-                if let token = authStore.accessToken { await loadRemoteCollection(token: token) }
+                if authStore.accessToken != nil { await loadRemoteCollection() }
             }
     }
 
     private func synchronize() async {
-        guard let token = authStore.accessToken, let userID = authStore.userID, !syncing else { return }
+        guard let userID = authStore.userID, !syncing else { return }
         syncing = true
         defer { syncing = false }
         do {
+            let token = try await authStore.ensureValidAccessToken()
             let pending = collectionStore.pendingChanges
             try await SupabaseCollectionSync().upload(pending, accessToken: token, userID: userID)
             collectionStore.markSynchronized(Set(pending.map(\.itemID)))
@@ -126,9 +127,10 @@ struct CatalogView: View {
         }
     }
 
-    private func loadRemoteCollection(token: String) async {
+    private func loadRemoteCollection() async {
         do {
-            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: token))
+            let validToken = try await authStore.ensureValidAccessToken()
+            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: validToken))
         } catch {
             authStore.errorMessage = "讀取雲端收藏失敗：\(error.localizedDescription)"
         }

@@ -12,6 +12,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published var isSigningIn = false
 
     private var authSession: ASWebAuthenticationSession?
+    private var expiresAt: Date?
     private let supabaseURL = URL(string: "https://srmozpwnvwvgcjqnblpc.supabase.co")!
     private let publishableKey = "sb_publishable_PZwqT9KsTej4-w9KGhZYMw_CntvG8DS"
 
@@ -19,6 +20,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         super.init()
         accessToken = KeychainStore.read("usagi-access-token")
         userID = KeychainStore.read("usagi-user-id")
+        if let raw = KeychainStore.read("usagi-token-expires-at"), let timestamp = Double(raw) { expiresAt = Date(timeIntervalSince1970: timestamp) }
     }
 
     var isSignedIn: Bool { accessToken != nil }
@@ -62,6 +64,26 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         userID = nil
         KeychainStore.delete("usagi-access-token")
         KeychainStore.delete("usagi-user-id")
+        KeychainStore.delete("usagi-refresh-token")
+        KeychainStore.delete("usagi-token-expires-at")
+    }
+
+    func ensureValidAccessToken() async throws -> String {
+        if let accessToken, let expiresAt, expiresAt.timeIntervalSinceNow > 60 { return accessToken }
+        guard let refreshToken = KeychainStore.read("usagi-refresh-token") else {
+            guard let accessToken else { throw URLError(.userAuthenticationRequired) }
+            return accessToken
+        }
+        var request = URLRequest(url: supabaseURL.appendingPathComponent("auth/v1/token?grant_type=refresh_token"))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["refresh_token": refreshToken])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
+        try store(try JSONDecoder().decode(AuthResponse.self, from: data))
+        guard let accessToken else { throw URLError(.userAuthenticationRequired) }
+        return accessToken
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -80,16 +102,25 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.userAuthenticationRequired) }
         let decoded = try JSONDecoder().decode(AuthResponse.self, from: data)
-        accessToken = decoded.accessToken
-        userID = decoded.user?.id
-        KeychainStore.save(decoded.accessToken, key: "usagi-access-token")
+        try store(decoded)
+    }
+
+    private func store(_ response: AuthResponse) throws {
+        accessToken = response.accessToken
+        userID = response.user?.id ?? userID
+        expiresAt = Date(timeIntervalSinceNow: TimeInterval(response.expiresIn ?? 3600))
+        KeychainStore.save(response.accessToken, key: "usagi-access-token")
         if let userID { KeychainStore.save(userID, key: "usagi-user-id") }
+        if let refreshToken = response.refreshToken { KeychainStore.save(refreshToken, key: "usagi-refresh-token") }
+        if let expiresAt { KeychainStore.save(String(expiresAt.timeIntervalSince1970), key: "usagi-token-expires-at") }
     }
 
     private struct AuthResponse: Decodable {
         let accessToken: String
         let user: AuthUser?
-        enum CodingKeys: String, CodingKey { case accessToken = "access_token"; case user }
+        let refreshToken: String?
+        let expiresIn: Int?
+        enum CodingKeys: String, CodingKey { case accessToken = "access_token"; case user; case refreshToken = "refresh_token"; case expiresIn = "expires_in" }
     }
 
     private struct AuthUser: Decodable { let id: String }
