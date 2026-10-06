@@ -276,12 +276,8 @@ private struct TimelineCarouselOverlay: View {
     let date: String
     let entries: [CollectionTimelineView.DayEntry]
     let dismiss: () -> Void
-    @State private var page = 1
-
-    private var pages: [CollectionTimelineView.DayEntry] {
-        guard entries.count > 1, let first = entries.first, let last = entries.last else { return entries }
-        return [last] + entries + [first]
-    }
+    @State private var currentIndex = 0
+    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -301,22 +297,35 @@ private struct TimelineCarouselOverlay: View {
 
                 if !entries.isEmpty {
                     GeometryReader { proxy in
-                        let cardWidth = proxy.size.width * 0.74
-                        let stride = cardWidth + 12
-                        HStack(spacing: 12) {
-                            ForEach(Array(pages.enumerated()), id: \.offset) { _, entry in
-                                TimelineCollectionCard(item: entry.item)
-                                    .frame(width: cardWidth)
+                        let cardWidth = min(proxy.size.width * 0.76, 340)
+                        ZStack {
+                            ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
+                                let position = relativePosition(for: index)
+                                if abs(position) <= 3 {
+                                    TimelineCollectionCard(item: entry.item)
+                                        .frame(width: cardWidth)
+                                        .scaleEffect(position == 0 ? 1 : max(0.78, 1 - CGFloat(abs(position)) * 0.08))
+                                        .offset(x: CGFloat(position) * 42 + (position == 0 ? dragOffset : dragOffset * 0.35), y: CGFloat(abs(position)) * 13)
+                                        .rotationEffect(.degrees(Double(position) * 4))
+                                        .opacity(position == 0 ? 1 : max(0.55, 1 - Double(abs(position)) * 0.15))
+                                        .zIndex(Double(10 - abs(position)))
+                                        .allowsHitTesting(position == 0)
+                                }
                             }
                         }
-                        .offset(x: (proxy.size.width - cardWidth) / 2 - CGFloat(page) * stride)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: page)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .gesture(
                             DragGesture(minimumDistance: 20)
+                                .onChanged { value in
+                                    dragOffset = value.translation.width
+                                }
                                 .onEnded { value in
-                                    if value.translation.width < -45 { page += 1 }
-                                    if value.translation.width > 45 { page -= 1 }
-                                    normalizePage()
+                                    let threshold = max(45, proxy.size.width * 0.12)
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                                        if value.translation.width < -threshold { currentIndex = nextIndex }
+                                        else if value.translation.width > threshold { currentIndex = previousIndex }
+                                        dragOffset = 0
+                                    }
                                 }
                         )
                     }
@@ -329,10 +338,21 @@ private struct TimelineCarouselOverlay: View {
         .transition(.opacity)
     }
 
-    private func normalizePage() {
-        guard entries.count > 1 else { page = 0; return }
-        if page == 0 { DispatchQueue.main.async { page = entries.count } }
-        if page == pages.count - 1 { DispatchQueue.main.async { page = 1 } }
+    private var nextIndex: Int {
+        guard !entries.isEmpty else { return 0 }
+        return (currentIndex + 1) % entries.count
+    }
+
+    private var previousIndex: Int {
+        guard !entries.isEmpty else { return 0 }
+        return (currentIndex - 1 + entries.count) % entries.count
+    }
+
+    private func relativePosition(for index: Int) -> Int {
+        guard entries.count > 1 else { return 0 }
+        var distance = (index - currentIndex + entries.count) % entries.count
+        if distance > entries.count / 2 { distance -= entries.count }
+        return distance
     }
 }
 
