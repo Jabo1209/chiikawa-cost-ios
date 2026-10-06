@@ -82,20 +82,23 @@ struct ContentView: View {
             .navigationTitle("敗家紀錄")
             .searchable(text: $searchText, prompt: "搜尋商品或平台")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button { importing = true } label: { Label("匯入 Excel", systemImage: "square.and.arrow.down") }
-                        Button { prepareExport() } label: { Label("匯出 Excel", systemImage: "square.and.arrow.up") }
-                        Divider()
-                        Button { darkMode.toggle() } label: {
-                            Label(darkMode ? "切換淺色模式" : "切換深色模式", systemImage: darkMode ? "sun.max" : "moon")
-                        }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .accessibilityLabel("資料選單")
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button { importing = true } label: {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    .accessibilityLabel("匯入 Excel")
+                    Button { prepareExport() } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("匯出 Excel")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { presentingNewRecord = true } label: { Image(systemName: "plus").fontWeight(.semibold) }
                         .accessibilityLabel("新增紀錄")
+                    Button { darkMode.toggle() } label: {
+                        Image(systemName: darkMode ? "sun.max" : "moon")
+                    }
+                    .accessibilityLabel(darkMode ? "切換淺色模式" : "切換深色模式")
                 }
             }
             .sheet(isPresented: $presentingNewRecord) { RecordEditor(record: PurchaseRecord()) { save($0, isNew: true) } }
