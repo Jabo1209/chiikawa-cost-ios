@@ -37,6 +37,9 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             URLQueryItem(name: "redirect_to", value: "chiikawacost://auth-callback"),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
+            // Ask Google to show the account chooser instead of silently
+            // reusing the last account from the shared browser session.
+            URLQueryItem(name: "prompt", value: "select_account"),
             URLQueryItem(name: "apikey", value: publishableKey)
         ]
         guard let url = components.url else { isSigningIn = false; return }
