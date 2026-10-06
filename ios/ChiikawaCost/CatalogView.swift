@@ -23,7 +23,35 @@ struct CatalogView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        CatalogHeader(catalog: catalogStore.catalog, isLoading: catalogStore.isLoading, isSignedIn: authStore.isSignedIn, refresh: { Task { await catalogStore.refresh() } }, login: { showingLogin = true })
+                        HStack(spacing: 10) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundColor(UsagiTheme.mutedText)
+                                TextField("搜尋名稱、尺寸或分類…", text: $catalogStore.searchText)
+                                    .foregroundColor(UsagiTheme.text)
+                                    .textInputAutocapitalization(.never)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
+                            .usagiGlass(cornerRadius: 999)
+
+                            CatalogActionMenu(
+                                darkMode: $darkMode,
+                                searchText: $catalogStore.searchText,
+                                isSignedIn: authStore.isSignedIn,
+                                avatarURL: authStore.avatarURL,
+                                items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items },
+                                collectionStore: collectionStore,
+                                refresh: { Task { await catalogStore.refresh() } },
+                                login: { showingLogin = true },
+                                sync: { showingSyncPrompt = true },
+                                signOut: { authStore.signOut() },
+                                help: { showingHelp = true },
+                                reset: { showingResetPrompt = true },
+                                wishList: { if authStore.isSignedIn { showingWishList = true } else { showingLogin = true } },
+                                passport: { if authStore.isSignedIn { showingPassport = true } else { showingLogin = true } }
+                            )
+                        }
                         if !collectionStore.pendingChanges.isEmpty {
                             PendingSyncBanner(count: collectionStore.pendingChanges.count) { showingSyncPrompt = true }
                         }
@@ -58,40 +86,7 @@ struct CatalogView: View {
                 if let name { withAnimation { proxy.scrollTo(name, anchor: .top) } }
             }
             }
-            .navigationTitle("兔兔收藏圖鑑")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(UsagiTheme.background, for: .navigationBar)
-            .toolbarColorScheme(darkMode ? .dark : .light, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("重新整理") { Task { await catalogStore.refresh() } }
-                        Button("清除搜尋") { catalogStore.searchText = "" }
-                        Button("說明") { showingHelp = true }
-                        Button("重設目前分類", role: .destructive) { showingResetPrompt = true }
-                        Button(darkMode ? "切換淺色模式" : "切換深色模式") { darkMode.toggle() }
-                        Divider()
-                        if authStore.isSignedIn {
-                            Button("同步收藏") { showingSyncPrompt = true }
-                            Button("登出", role: .destructive) { authStore.signOut() }
-                        } else {
-                            Button("Google 登入") { showingLogin = true }
-                        }
-                        Divider()
-                        Button("想收清單") { if authStore.isSignedIn { showingWishList = true } else { showingLogin = true } }
-                        Button("分享收藏護照") { if authStore.isSignedIn { showingPassport = true } else { showingLogin = true } }
-                        NavigationLink("更新紀錄") { UsagiUpdatesView() }
-                        NavigationLink("收藏時間軸") { CollectionTimelineView(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, collectionStore: collectionStore) }
-                        NavigationLink("關於本站") { UsagiAboutView() }
-                        NavigationLink("隱私權政策") { UsagiPrivacyView() }
-                        NavigationLink("服務條款") { UsagiTermsView() }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundColor(UsagiTheme.text)
-                    }
-                }
-            }
-            .searchable(text: $catalogStore.searchText, prompt: "搜尋名稱、尺寸或分類…")
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selectedItem) { item in
                 CatalogItemSheet(
                     item: item,
@@ -236,6 +231,64 @@ private struct PendingSyncBanner: View {
         }
         .buttonStyle(.plain)
         .usagiGlass(cornerRadius: UsagiTheme.controlRadius, tint: UsagiTheme.accentPinkSoft)
+    }
+}
+
+private struct CatalogActionMenu: View {
+    @Binding var darkMode: Bool
+    @Binding var searchText: String
+    let isSignedIn: Bool
+    let avatarURL: URL?
+    let items: [CatalogItem]
+    @ObservedObject var collectionStore: CollectionStore
+    let refresh: () -> Void
+    let login: () -> Void
+    let sync: () -> Void
+    let signOut: () -> Void
+    let help: () -> Void
+    let reset: () -> Void
+    let wishList: () -> Void
+    let passport: () -> Void
+
+    var body: some View {
+        Menu {
+            Button("重新整理", action: refresh)
+            Button("清除搜尋") { searchText = "" }
+            Button("說明", action: help)
+            Button("重設圖鑑", role: .destructive, action: reset)
+            Button(darkMode ? "切換淺色模式" : "切換深色模式") { darkMode.toggle() }
+            Divider()
+            if isSignedIn {
+                Button("同步收藏", action: sync)
+                Button("登出", role: .destructive, action: signOut)
+            } else {
+                Button("Google 登入", action: login)
+            }
+            Divider()
+            Button("想收清單", action: wishList)
+            Button("分享收藏護照", action: passport)
+            NavigationLink("更新紀錄") { UsagiUpdatesView() }
+            NavigationLink("收藏時間軸") { CollectionTimelineView(items: items, collectionStore: collectionStore) }
+            NavigationLink("關於本站") { UsagiAboutView() }
+            NavigationLink("隱私權政策") { UsagiPrivacyView() }
+            NavigationLink("服務條款") { UsagiTermsView() }
+        } label: {
+            Group {
+                if isSignedIn, let avatarURL {
+                    AsyncImage(url: avatarURL) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() }
+                        else { Image(systemName: "person.crop.circle.fill").resizable() }
+                    }
+                } else {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+            .frame(width: 38, height: 38)
+            .clipShape(Circle())
+            .foregroundColor(UsagiTheme.text)
+            .usagiGlass(cornerRadius: 999)
+        }
+        .menuOrder(.fixed)
     }
 }
 
@@ -595,7 +648,8 @@ private struct CatalogCard: View {
             ZStack(alignment: .topTrailing) {
                 CachedCatalogImage(path: item.img)
                 .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
+                .frame(height: 164)
+                .clipped()
                 .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 HStack(spacing: 5) {
@@ -612,8 +666,12 @@ private struct CatalogCard: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(UsagiTheme.text)
                 .lineLimit(2)
+                .frame(height: 42, alignment: .topLeading)
             if let size = item.size, !size.isEmpty {
                 Text(size).font(.caption).foregroundColor(UsagiTheme.mutedText).lineLimit(1)
+                    .frame(height: 18, alignment: .topLeading)
+            } else {
+                Color.clear.frame(height: 18)
             }
             HStack(spacing: 6) {
                 Button(action: onCollect) { Image(systemName: collected ? "checkmark.circle.fill" : "circle") }

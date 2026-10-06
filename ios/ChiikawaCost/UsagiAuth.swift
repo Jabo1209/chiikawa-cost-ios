@@ -8,6 +8,7 @@ import UIKit
 final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published private(set) var accessToken: String?
     @Published private(set) var userID: String?
+    @Published private(set) var avatarURL: URL?
     @Published var errorMessage: String?
     @Published var isSigningIn = false
 
@@ -20,6 +21,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         super.init()
         accessToken = KeychainStore.read("usagi-access-token")
         userID = KeychainStore.read("usagi-user-id")
+        if let avatar = KeychainStore.read("usagi-avatar-url") { avatarURL = URL(string: avatar) }
         if let raw = KeychainStore.read("usagi-token-expires-at"), let timestamp = Double(raw) { expiresAt = Date(timeIntervalSince1970: timestamp) }
     }
 
@@ -88,8 +90,10 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
     func signOut() {
         accessToken = nil
         userID = nil
+        avatarURL = nil
         KeychainStore.delete("usagi-access-token")
         KeychainStore.delete("usagi-user-id")
+        KeychainStore.delete("usagi-avatar-url")
         KeychainStore.delete("usagi-refresh-token")
         KeychainStore.delete("usagi-token-expires-at")
     }
@@ -138,9 +142,12 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
     private func store(_ response: AuthResponse) throws {
         accessToken = response.accessToken
         userID = response.user?.id ?? userID
+        let avatar = response.user?.userMetadata?.avatarURL ?? response.user?.userMetadata?.picture
+        avatarURL = avatar.flatMap(URL.init(string:))
         expiresAt = Date(timeIntervalSinceNow: TimeInterval(response.expiresIn ?? 3600))
         KeychainStore.save(response.accessToken, key: "usagi-access-token")
         if let userID { KeychainStore.save(userID, key: "usagi-user-id") }
+        if let avatar { KeychainStore.save(avatar, key: "usagi-avatar-url") }
         if let refreshToken = response.refreshToken { KeychainStore.save(refreshToken, key: "usagi-refresh-token") }
         if let expiresAt { KeychainStore.save(String(expiresAt.timeIntervalSince1970), key: "usagi-token-expires-at") }
     }
@@ -159,7 +166,17 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         enum CodingKeys: String, CodingKey { case accessToken = "access_token"; case user; case refreshToken = "refresh_token"; case expiresIn = "expires_in" }
     }
 
-    private struct AuthUser: Decodable { let id: String }
+    private struct AuthUser: Decodable {
+        let id: String
+        let userMetadata: UserMetadata?
+        enum CodingKeys: String, CodingKey { case id; case userMetadata = "user_metadata" }
+    }
+
+    private struct UserMetadata: Decodable {
+        let avatarURL: String?
+        let picture: String?
+        enum CodingKeys: String, CodingKey { case avatarURL = "avatar_url"; case picture }
+    }
 
     private enum AuthFlowError: LocalizedError {
         case missingCallback

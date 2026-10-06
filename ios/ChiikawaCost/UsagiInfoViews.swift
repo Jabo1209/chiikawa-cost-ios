@@ -81,7 +81,13 @@ struct UsagiUpdatesView: View {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
             entries = try JSONDecoder().decode([UsagiUpdate].self, from: data)
-        } catch { unavailable = true }
+            if entries.isEmpty { entries = UsagiUpdate.fallback }
+        } catch {
+            // Keep the page useful when the optional updates table is empty or
+            // unavailable. The catalog itself remains fully offline-capable.
+            entries = UsagiUpdate.fallback
+            unavailable = false
+        }
     }
 }
 
@@ -90,6 +96,12 @@ private struct UsagiUpdate: Identifiable, Decodable {
     let publishedOn: String
     let body: String
     enum CodingKeys: String, CodingKey { case id; case publishedOn = "published_on"; case body }
+
+    static let fallback: [UsagiUpdate] = [
+        UsagiUpdate(id: 1, publishedOn: "2026-10-06", body: "原生 SwiftUI 圖鑑上線：支援離線瀏覽、收藏與待同步變更。"),
+        UsagiUpdate(id: 2, publishedOn: "2026-10-06", body: "新增 Google 登入與收藏同步，登入後上傳前會先詢問確認。"),
+        UsagiUpdate(id: 3, publishedOn: "2026-10-06", body: "更新 Liquid Glass 互動介面與收藏時間軸。")
+    ]
 }
 
 struct UsagiAboutView: View {
@@ -126,13 +138,29 @@ struct CollectionTimelineView: View {
     let items: [CatalogItem]
     @ObservedObject var collectionStore: CollectionStore
 
-    private var grouped: [(Date, [CatalogItem])] {
+    private struct Event: Identifiable {
+        let id: String
+        let date: Date
+        let item: CatalogItem
+        let title: String
+        let icon: String
+    }
+
+    private var events: [Event] {
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        let groups = Dictionary(grouping: collectionStore.collectedIDs.compactMap { id -> (Date, CatalogItem)? in
-            guard let date = collectionStore.receivedDates[id], let item = byID[id] else { return nil }
-            return (Calendar.current.startOfDay(for: date), item)
-        }, by: { $0.0 })
-        return groups.keys.sorted(by: >).map { date in (date, groups[date, default: []].map(\.1)) }
+        return collectionStore.collectedIDs.sorted().flatMap { id -> [Event] in
+            guard let item = byID[id] else { return [] }
+            let details = collectionStore.details(for: id)
+            let receivedDate = details.receivedOn ?? collectionStore.receivedDates[id]
+            var result: [Event] = []
+            if let receivedDate {
+                result.append(Event(id: "received-\(id)", date: receivedDate, item: item, title: "收到收藏", icon: "checkmark.circle.fill"))
+            }
+            if let purchaseDate = details.purchaseDate {
+                result.append(Event(id: "purchase-\(id)", date: purchaseDate, item: item, title: "購入商品", icon: "bag.fill"))
+            }
+            return result
+        }.sorted { $0.date > $1.date }
     }
 
     var body: some View {
@@ -141,7 +169,7 @@ struct CollectionTimelineView: View {
                 Text("COLLECTION JOURNAL").font(.caption.weight(.bold)).tracking(1.2).foregroundColor(UsagiTheme.accentPink)
                 Text("收藏時間軸").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
                 Text("每一隻兔兔，都有值得記住的入手日。").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
-                if grouped.isEmpty {
+                if events.isEmpty {
                     VStack(spacing: 10) {
                         Text("♡").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
                         Text("還沒有收藏時間軸").font(.headline).foregroundColor(UsagiTheme.text)
@@ -151,21 +179,36 @@ struct CollectionTimelineView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 80)
                 } else {
-                    ForEach(grouped, id: \.0) { date, dayItems in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(date.formatted(.dateTime.year().month().day().weekday(.wide)))
-                                .font(.subheadline.weight(.bold)).foregroundColor(UsagiTheme.text)
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                                ForEach(dayItems) { item in
-                                    VStack(spacing: 5) {
-                                        CachedCatalogImage(path: item.img).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-                                        Text(item.name).font(.caption2.weight(.semibold)).foregroundColor(UsagiTheme.text).lineLimit(2).multilineTextAlignment(.center)
+                    ForEach(events) { event in
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 4) {
+                                Image(systemName: event.icon)
+                                    .font(.title3)
+                                    .foregroundColor(UsagiTheme.accentPink)
+                                Rectangle()
+                                    .fill(UsagiTheme.border)
+                                    .frame(width: 1)
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(event.title).font(.subheadline.weight(.bold)).foregroundColor(UsagiTheme.text)
+                                    Spacer()
+                                    Text(event.date.formatted(.dateTime.year().month().day()))
+                                        .font(.caption).foregroundColor(UsagiTheme.mutedText)
+                                }
+                                HStack(spacing: 10) {
+                                    CachedCatalogImage(path: event.item.img)
+                                        .frame(width: 72, height: 72)
+                                        .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(event.item.name).font(.subheadline.weight(.semibold)).foregroundColor(UsagiTheme.text)
+                                        if let size = event.item.size { Text(size).font(.caption).foregroundColor(UsagiTheme.mutedText) }
                                     }
-                                    .padding(7)
-                                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
-                                    .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
                                 }
                             }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .usagiGlass(cornerRadius: UsagiTheme.cardRadius)
                         }
                     }
                 }
