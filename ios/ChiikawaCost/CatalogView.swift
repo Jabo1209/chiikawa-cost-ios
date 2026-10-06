@@ -12,6 +12,8 @@ struct CatalogView: View {
     @State private var showingWishList = false
     @State private var wishIDs: Set<Int> = []
     @State private var showingPassport = false
+    @State private var showingConflictPrompt = false
+    @State private var conflictSnapshot: RemoteCollectionSnapshot?
 
     var body: some View {
         NavigationStack {
@@ -82,8 +84,11 @@ struct CatalogView: View {
                     item: item,
                     isCollected: collectionStore.collectedIDs.contains(item.id),
                     isWanted: collectionStore.wantedIDs.contains(item.id),
+                    canEditDetails: authStore.isSignedIn,
+                    initialDetails: collectionStore.details(for: item.id),
                     toggleCollected: { collectionStore.toggleCollected(item.id) },
-                    toggleWanted: { collectionStore.toggleWanted(item.id) }
+                    toggleWanted: { collectionStore.toggleWanted(item.id) },
+                    saveDetails: { collectionStore.saveDetails($0, for: item.id) }
                 )
             }
             .alert("同步收藏", isPresented: $showingSyncPrompt) {
@@ -93,6 +98,13 @@ struct CatalogView: View {
                 }
             } message: {
                 Text(authStore.isSignedIn ? "有 \(collectionStore.pendingChanges.count) 筆收藏變更尚未上傳。確認後才會寫入會員帳號。" : "收藏變更已保留在手機。登入後才能同步到會員帳號。")
+            }
+            .alert("收藏發生衝突", isPresented: $showingConflictPrompt) {
+                Button("使用雲端版本", role: .destructive) { resolveConflictWithRemote() }
+                Button("保留本機版本") { Task { await uploadPendingChanges() } }
+                Button("稍後") {}
+            } message: {
+                Text("這些商品在其他裝置上也有變更。請選擇要保留哪一邊的收藏狀態。")
             }
             .sheet(isPresented: $showingLogin) { LoginSheet(authStore: authStore) }
             .sheet(isPresented: $showingWishList) {
@@ -118,19 +130,55 @@ struct CatalogView: View {
         defer { syncing = false }
         do {
             let token = try await authStore.ensureValidAccessToken()
-            let pending = collectionStore.pendingChanges
-            try await SupabaseCollectionSync().upload(pending, accessToken: token, userID: userID)
-            collectionStore.markSynchronized(Set(pending.map(\.itemID)))
-            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: token))
+            let remote = try await SupabaseCollectionSync().fetchSnapshot(accessToken: token)
+            let baseline = collectionStore.lastSyncedCollectedIDs ?? remote.collectedIDs
+            let conflicts = collectionStore.pendingChanges.filter { change in
+                baseline.contains(change.itemID) != remote.collectedIDs.contains(change.itemID) && change.collected != remote.collectedIDs.contains(change.itemID)
+            }
+            if !conflicts.isEmpty {
+                conflictSnapshot = remote
+                showingConflictPrompt = true
+                return
+            }
+            try await uploadPendingChanges(token: token, userID: userID)
         } catch {
             authStore.errorMessage = "同步失敗：\(error.localizedDescription)"
         }
     }
 
+    private func uploadPendingChanges() async {
+        do {
+            let token = try await authStore.ensureValidAccessToken()
+            guard let userID = authStore.userID else { return }
+            try await uploadPendingChanges(token: token, userID: userID)
+        } catch { authStore.errorMessage = "同步失敗：\(error.localizedDescription)" }
+    }
+
+    private func uploadPendingChanges(token: String, userID: String) async throws {
+        let pending = collectionStore.pendingChanges
+        try await SupabaseCollectionSync().upload(pending, accessToken: token, userID: userID)
+        collectionStore.markSynchronized(Set(pending.map(\.itemID)))
+        let snapshot = try await SupabaseCollectionSync().fetchSnapshot(accessToken: token)
+        collectionStore.applyRemoteCollected(snapshot.collectedIDs)
+        collectionStore.applyRemoteDetails(snapshot.details)
+        conflictSnapshot = nil
+    }
+
+    private func resolveConflictWithRemote() {
+        guard let snapshot = conflictSnapshot else { return }
+        let ids = Set(collectionStore.pendingChanges.map(\.itemID))
+        collectionStore.applyRemoteCollected(snapshot.collectedIDs)
+        collectionStore.applyRemoteDetails(snapshot.details)
+        collectionStore.markSynchronized(ids)
+        conflictSnapshot = nil
+    }
+
     private func loadRemoteCollection() async {
         do {
             let validToken = try await authStore.ensureValidAccessToken()
-            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: validToken))
+            let snapshot = try await SupabaseCollectionSync().fetchSnapshot(accessToken: validToken)
+            collectionStore.applyRemoteCollected(snapshot.collectedIDs)
+            collectionStore.applyRemoteDetails(snapshot.details)
         } catch {
             authStore.errorMessage = "讀取雲端收藏失敗：\(error.localizedDescription)"
         }
@@ -519,8 +567,22 @@ private struct CatalogItemSheet: View {
     let item: CatalogItem
     let isCollected: Bool
     let isWanted: Bool
+    let canEditDetails: Bool
+    @State private var details: CollectionDetails
     let toggleCollected: () -> Void
     let toggleWanted: () -> Void
+    let saveDetails: (CollectionDetails) -> Void
+
+    init(item: CatalogItem, isCollected: Bool, isWanted: Bool, canEditDetails: Bool, initialDetails: CollectionDetails, toggleCollected: @escaping () -> Void, toggleWanted: @escaping () -> Void, saveDetails: @escaping (CollectionDetails) -> Void) {
+        self.item = item
+        self.isCollected = isCollected
+        self.isWanted = isWanted
+        self.canEditDetails = canEditDetails
+        self._details = State(initialValue: initialDetails)
+        self.toggleCollected = toggleCollected
+        self.toggleWanted = toggleWanted
+        self.saveDetails = saveDetails
+    }
 
     var body: some View {
         NavigationStack {
@@ -537,6 +599,45 @@ private struct CatalogItemSheet: View {
                         Button(isCollected ? "取消收藏" : "加入收藏", action: toggleCollected).buttonStyle(UsagiPrimaryButtonStyle())
                         Button(isWanted ? "取消想收" : "加入想收", action: toggleWanted).buttonStyle(UsagiSecondaryButtonStyle())
                     }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("私人收藏資料").font(.headline).foregroundColor(UsagiTheme.text)
+                        if !canEditDetails {
+                            Text("登入後才能編輯購買與收藏資料").font(.caption).foregroundColor(UsagiTheme.mutedText)
+                        }
+                        Toggle("已填寫收到日期", isOn: Binding(
+                            get: { details.receivedOn != nil },
+                            set: { details.receivedOn = $0 ? (details.receivedOn ?? Date()) : nil }
+                        ))
+                        .disabled(!canEditDetails || !isCollected)
+                        if details.receivedOn != nil {
+                            DatePicker("收到日期", selection: Binding(get: { details.receivedOn ?? Date() }, set: { details.receivedOn = $0 }), displayedComponents: .date)
+                                .disabled(!canEditDetails || !isCollected)
+                        }
+                        Toggle("已填寫購買日期", isOn: Binding(
+                            get: { details.purchaseDate != nil },
+                            set: { details.purchaseDate = $0 ? (details.purchaseDate ?? Date()) : nil }
+                        ))
+                        .disabled(!canEditDetails || !isCollected)
+                        if details.purchaseDate != nil {
+                            DatePicker("購買日期", selection: Binding(get: { details.purchaseDate ?? Date() }, set: { details.purchaseDate = $0 }), displayedComponents: .date)
+                                .disabled(!canEditDetails || !isCollected)
+                        }
+                        MoneyField(title: "入手價格", value: Binding(get: { details.purchasePrice ?? 0 }, set: { details.purchasePrice = $0 == 0 ? nil : $0 }))
+                            .disabled(!canEditDetails || !isCollected)
+                        MoneyField(title: "運費", value: Binding(get: { details.shippingFee ?? 0 }, set: { details.shippingFee = $0 == 0 ? nil : $0 }))
+                            .disabled(!canEditDetails || !isCollected)
+                        TextField("購買平台", text: $details.purchasePlatform)
+                            .disabled(!canEditDetails || !isCollected)
+                        TextField("備註", text: $details.notes, axis: .vertical)
+                            .lineLimit(3...6)
+                            .disabled(!canEditDetails || !isCollected)
+                        Button("儲存資料") { saveDetails(details) }
+                            .buttonStyle(UsagiPrimaryButtonStyle())
+                            .disabled(!canEditDetails || !isCollected)
+                    }
+                    .padding(14)
+                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
                 }
                 .padding(16)
             }

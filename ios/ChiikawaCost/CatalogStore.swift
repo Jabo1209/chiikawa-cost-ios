@@ -122,6 +122,8 @@ final class CollectionStore: ObservableObject {
     @Published private(set) var collectedIDs: Set<Int> = []
     @Published private(set) var wantedIDs: Set<Int> = []
     @Published private(set) var receivedDates: [Int: Date] = [:]
+    @Published private(set) var detailsByID: [Int: CollectionDetails] = [:]
+    @Published private(set) var lastSyncedCollectedIDs: Set<Int>?
     @Published private(set) var pendingChanges: [PendingCollectionChange] = []
 
     private var fileURL: URL {
@@ -143,6 +145,15 @@ final class CollectionStore: ObservableObject {
         persist()
     }
 
+    func details(for itemID: Int) -> CollectionDetails { detailsByID[itemID] ?? CollectionDetails() }
+
+    func saveDetails(_ details: CollectionDetails, for itemID: Int) {
+        detailsByID[itemID] = details
+        if details.receivedOn != nil { receivedDates[itemID] = details.receivedOn! }
+        recordPendingChange(for: itemID)
+        persist()
+    }
+
     func toggleWanted(_ id: Int) {
         if wantedIDs.contains(id) { wantedIDs.remove(id) } else { wantedIDs.insert(id) }
         recordPendingChange(for: id)
@@ -161,9 +172,17 @@ final class CollectionStore: ObservableObject {
 
     func applyRemoteCollected(_ ids: Set<Int>) {
         collectedIDs = ids
+        lastSyncedCollectedIDs = ids
         let now = Date()
         for id in ids where receivedDates[id] == nil { receivedDates[id] = now }
         receivedDates = receivedDates.filter { ids.contains($0.key) }
+        detailsByID = detailsByID.filter { ids.contains($0.key) }
+        persist()
+    }
+
+    func applyRemoteDetails(_ details: [Int: CollectionDetails]) {
+        detailsByID.merge(details) { _, remote in remote }
+        for (id, value) in details where value.receivedOn != nil { receivedDates[id] = value.receivedOn! }
         persist()
     }
 
@@ -172,12 +191,16 @@ final class CollectionStore: ObservableObject {
         let wanted: [Int]
         let pendingChanges: [PendingCollectionChange]
         let receivedDates: [Int: Date]
+        let detailsByID: [Int: CollectionDetails]
+        let lastSyncedCollected: [Int]?
 
-        init(collected: [Int], wanted: [Int], pendingChanges: [PendingCollectionChange], receivedDates: [Int: Date]) {
+        init(collected: [Int], wanted: [Int], pendingChanges: [PendingCollectionChange], receivedDates: [Int: Date], detailsByID: [Int: CollectionDetails], lastSyncedCollected: [Int]?) {
             self.collected = collected
             self.wanted = wanted
             self.pendingChanges = pendingChanges
             self.receivedDates = receivedDates
+            self.detailsByID = detailsByID
+            self.lastSyncedCollected = lastSyncedCollected
         }
 
         init(from decoder: Decoder) throws {
@@ -186,6 +209,8 @@ final class CollectionStore: ObservableObject {
             wanted = try container.decodeIfPresent([Int].self, forKey: .wanted) ?? []
             pendingChanges = try container.decodeIfPresent([PendingCollectionChange].self, forKey: .pendingChanges) ?? []
             receivedDates = try container.decodeIfPresent([Int: Date].self, forKey: .receivedDates) ?? [:]
+            detailsByID = try container.decodeIfPresent([Int: CollectionDetails].self, forKey: .detailsByID) ?? [:]
+            lastSyncedCollected = try container.decodeIfPresent([Int].self, forKey: .lastSyncedCollected)
         }
     }
 
@@ -193,7 +218,8 @@ final class CollectionStore: ObservableObject {
         let change = PendingCollectionChange(
             itemID: itemID,
             collected: collectedIDs.contains(itemID),
-            wanted: wantedIDs.contains(itemID)
+            wanted: wantedIDs.contains(itemID),
+            details: detailsByID[itemID]
         )
         pendingChanges.removeAll { $0.itemID == itemID }
         pendingChanges.append(change)
@@ -207,13 +233,15 @@ final class CollectionStore: ObservableObject {
             wantedIDs = Set(payload.wanted)
             pendingChanges = payload.pendingChanges
             receivedDates = payload.receivedDates
+            detailsByID = payload.detailsByID
+            lastSyncedCollectedIDs = payload.lastSyncedCollected.map { Set($0) }
         } catch { /* A corrupt cache should not prevent the catalogue from opening. */ }
     }
 
     private func persist() {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let payload = Payload(collected: collectedIDs.sorted(), wanted: wantedIDs.sorted(), pendingChanges: pendingChanges, receivedDates: receivedDates)
+            let payload = Payload(collected: collectedIDs.sorted(), wanted: wantedIDs.sorted(), pendingChanges: pendingChanges, receivedDates: receivedDates, detailsByID: detailsByID, lastSyncedCollected: lastSyncedCollectedIDs?.sorted())
             try JSONEncoder().encode(payload).write(to: fileURL, options: .atomic)
         } catch { /* The next local change will retry. */ }
     }
@@ -225,12 +253,44 @@ struct PendingCollectionChange: Identifiable, Codable, Equatable {
     let collected: Bool
     let wanted: Bool
     let changedAt: Date
+    let details: CollectionDetails?
 
-    init(id: UUID = UUID(), itemID: Int, collected: Bool, wanted: Bool, changedAt: Date = Date()) {
+    enum CodingKeys: String, CodingKey { case id, itemID, collected, wanted, changedAt, details }
+
+    init(id: UUID = UUID(), itemID: Int, collected: Bool, wanted: Bool, changedAt: Date = Date(), details: CollectionDetails? = nil) {
         self.id = id
         self.itemID = itemID
         self.collected = collected
         self.wanted = wanted
         self.changedAt = changedAt
+        self.details = details
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        itemID = try container.decode(Int.self, forKey: .itemID)
+        collected = try container.decode(Bool.self, forKey: .collected)
+        wanted = try container.decode(Bool.self, forKey: .wanted)
+        changedAt = try container.decode(Date.self, forKey: .changedAt)
+        details = try container.decodeIfPresent(CollectionDetails.self, forKey: .details)
+    }
+}
+
+struct CollectionDetails: Codable, Equatable {
+    var receivedOn: Date?
+    var purchaseDate: Date?
+    var purchasePrice: Double?
+    var shippingFee: Double?
+    var purchasePlatform: String
+    var notes: String
+
+    init(receivedOn: Date? = nil, purchaseDate: Date? = nil, purchasePrice: Double? = nil, shippingFee: Double? = nil, purchasePlatform: String = "", notes: String = "") {
+        self.receivedOn = receivedOn
+        self.purchaseDate = purchaseDate
+        self.purchasePrice = purchasePrice
+        self.shippingFee = shippingFee
+        self.purchasePlatform = purchasePlatform
+        self.notes = notes
     }
 }
