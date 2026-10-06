@@ -97,7 +97,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard let accessToken else { throw URLError(.userAuthenticationRequired) }
             return accessToken
         }
-        var request = URLRequest(url: supabaseURL.appendingPathComponent("auth/v1/token?grant_type=refresh_token"))
+        var request = URLRequest(url: tokenURL(grantType: "refresh_token"))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -119,7 +119,7 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
     }
 
     private func exchange(code: String, verifier: String) async throws {
-        var request = URLRequest(url: supabaseURL.appendingPathComponent("auth/v1/token?grant_type=pkce"))
+        var request = URLRequest(url: tokenURL(grantType: "pkce"))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -140,6 +140,12 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         if let userID { KeychainStore.save(userID, key: "usagi-user-id") }
         if let refreshToken = response.refreshToken { KeychainStore.save(refreshToken, key: "usagi-refresh-token") }
         if let expiresAt { KeychainStore.save(String(expiresAt.timeIntervalSince1970), key: "usagi-token-expires-at") }
+    }
+
+    private func tokenURL(grantType: String) -> URL {
+        var components = URLComponents(url: supabaseURL.appendingPathComponent("auth/v1/token"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "grant_type", value: grantType)]
+        return components.url!
     }
 
     private struct AuthResponse: Decodable {
