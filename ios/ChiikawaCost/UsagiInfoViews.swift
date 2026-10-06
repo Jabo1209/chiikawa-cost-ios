@@ -216,9 +216,16 @@ struct CollectionTimelineView: View {
                                             guard !matches.isEmpty else { return }
                                             selectedDate = date
                                         } label: {
-                                            ZStack(alignment: .bottomTrailing) {
-                                                if let first = matches.first { CachedCatalogImage(path: first.item.img).frame(width: 34, height: 34).clipShape(Circle()) }
-                                                Text(String(Int(date.suffix(2)) ?? 0)).font(.caption.weight(.semibold)).foregroundColor(matches.isEmpty ? UsagiTheme.mutedText : UsagiTheme.text)
+                                            ZStack {
+                                                if let first = matches.first {
+                                                    CachedCatalogImage(path: first.item.img)
+                                                        .frame(width: 34, height: 34)
+                                                        .clipShape(Circle())
+                                                        .opacity(0.28)
+                                                }
+                                                Text(String(Int(date.suffix(2)) ?? 0))
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundColor(matches.isEmpty ? UsagiTheme.mutedText : UsagiTheme.text)
                                             }
                                             .frame(maxWidth: .infinity).frame(height: 48)
                                             .background(matches.isEmpty ? UsagiTheme.surface.opacity(0.45) : UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -236,8 +243,10 @@ struct CollectionTimelineView: View {
         .navigationTitle("收藏時間軸")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadRemoteTimeline() }
-        .sheet(isPresented: Binding(get: { selectedDate != nil }, set: { if !$0 { selectedDate = nil } })) {
-            TimelineDaySheet(date: selectedDate ?? "", entries: selectedEntries)
+        .overlay {
+            if selectedDate != nil {
+                TimelineCarouselOverlay(date: selectedDate ?? "", entries: selectedEntries) { selectedDate = nil }
+            }
         }
     }
 
@@ -263,31 +272,87 @@ struct CollectionTimelineView: View {
     }
 }
 
-private struct TimelineDaySheet: View {
-    @Environment(\.dismiss) private var dismiss
+private struct TimelineCarouselOverlay: View {
     let date: String
     let entries: [CollectionTimelineView.DayEntry]
-    @State private var index = 0
+    let dismiss: () -> Void
+    @State private var page = 1
+
+    private var pages: [CollectionTimelineView.DayEntry] {
+        guard entries.count > 1, let first = entries.first, let last = entries.last else { return entries }
+        return [last] + entries + [first]
+    }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 14) {
-                Text(date).font(.subheadline.weight(.semibold)).foregroundColor(UsagiTheme.mutedText)
-                if !entries.isEmpty {
-                    CachedCatalogImage(path: entries[index].item.img).frame(maxWidth: .infinity).frame(height: 300).background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    Text(entries[index].item.name).font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text)
-                    Text(entries[index].item.size ?? "尺寸未記錄").foregroundColor(UsagiTheme.mutedText)
-                    HStack {
-                        Button("‹") { index = (index - 1 + entries.count) % entries.count }.font(.largeTitle)
-                        Text("\(index + 1) / \(entries.count)").foregroundColor(UsagiTheme.mutedText)
-                        Button("›") { index = (index + 1) % entries.count }.font(.largeTitle)
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.58).ignoresSafeArea()
+            VStack(spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("收藏日").font(.caption.weight(.semibold)).foregroundColor(.white.opacity(0.72))
+                        Text(date).font(.headline.weight(.bold)).foregroundColor(.white)
+                    }
+                    Spacer()
+                    Button(action: dismiss) {
+                        Image(systemName: "xmark").font(.headline).foregroundColor(.white).padding(12).background(.black.opacity(0.35), in: Circle())
                     }
                 }
-                Spacer()
-            }.padding(20).background(UsagiTheme.background.ignoresSafeArea())
-                .navigationTitle("收藏日")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
-        }.presentationDetents([.medium, .large]).tint(UsagiTheme.accentPink)
+                .padding(.horizontal, 20)
+
+                if !entries.isEmpty {
+                    GeometryReader { proxy in
+                        let cardWidth = proxy.size.width * 0.74
+                        let stride = cardWidth + 12
+                        HStack(spacing: 12) {
+                            ForEach(Array(pages.enumerated()), id: \.offset) { _, entry in
+                                TimelineCollectionCard(item: entry.item)
+                                    .frame(width: cardWidth)
+                            }
+                        }
+                        .offset(x: (proxy.size.width - cardWidth) / 2 - CGFloat(page) * stride)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: page)
+                        .gesture(
+                            DragGesture(minimumDistance: 20)
+                                .onEnded { value in
+                                    if value.translation.width < -45 { page += 1 }
+                                    if value.translation.width > 45 { page -= 1 }
+                                    normalizePage()
+                                }
+                        )
+                    }
+                    .frame(height: 470)
+                }
+            }
+            .padding(.top, 56)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .transition(.opacity)
+    }
+
+    private func normalizePage() {
+        guard entries.count > 1 else { page = 0; return }
+        if page == 0 { DispatchQueue.main.async { page = entries.count } }
+        if page == pages.count - 1 { DispatchQueue.main.async { page = 1 } }
+    }
+}
+
+private struct TimelineCollectionCard: View {
+    let item: CatalogItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CachedCatalogImage(path: item.img)
+                .frame(maxWidth: .infinity)
+                .frame(height: 300)
+                .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text(item.type ?? "收藏").font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.accentPink)
+            Text(item.name).font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text).lineLimit(2)
+            Text(item.size ?? "尺寸未記錄").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
+        }
+        .padding(16)
+        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(UsagiTheme.accentPink, lineWidth: 1.5) }
     }
 }
 
