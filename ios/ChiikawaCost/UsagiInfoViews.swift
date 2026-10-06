@@ -85,6 +85,62 @@ struct UsagiTermsView: View {
     }
 }
 
+struct CollectionTimelineView: View {
+    let items: [CatalogItem]
+    @ObservedObject var collectionStore: CollectionStore
+
+    private var grouped: [(Date, [CatalogItem])] {
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let groups = Dictionary(grouping: collectionStore.collectedIDs.compactMap { id -> (Date, CatalogItem)? in
+            guard let date = collectionStore.receivedDates[id], let item = byID[id] else { return nil }
+            return (Calendar.current.startOfDay(for: date), item)
+        }, by: { $0.0 })
+        return groups.keys.sorted(by: >).map { date in (date, groups[date, default: []].map(\.1)) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("COLLECTION JOURNAL").font(.caption.weight(.bold)).tracking(1.2).foregroundColor(UsagiTheme.accentPink)
+                Text("收藏時間軸").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
+                Text("每一隻兔兔，都有值得記住的入手日。").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
+                if grouped.isEmpty {
+                    VStack(spacing: 10) {
+                        Text("♡").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
+                        Text("還沒有收藏時間軸").font(.headline).foregroundColor(UsagiTheme.text)
+                        Text("收藏商品後，它會出現在這裡。\n目前時間軸使用本機加入收藏的日期。")
+                            .font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 80)
+                } else {
+                    ForEach(grouped, id: \.0) { date, dayItems in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(date.formatted(.dateTime.year().month().day().weekday(.wide)))
+                                .font(.subheadline.weight(.bold)).foregroundColor(UsagiTheme.text)
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                ForEach(dayItems) { item in
+                                    VStack(spacing: 5) {
+                                        CachedCatalogImage(path: item.img).frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
+                                        Text(item.name).font(.caption2.weight(.semibold)).foregroundColor(UsagiTheme.text).lineLimit(2).multilineTextAlignment(.center)
+                                    }
+                                    .padding(7)
+                                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
+                                    .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(18)
+        }
+        .background(UsagiTheme.background.ignoresSafeArea())
+        .navigationTitle("收藏時間軸")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 private struct UsagiInfoPage<Content: View>: View {
     let title: String
     let content: Content

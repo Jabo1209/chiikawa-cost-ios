@@ -64,6 +64,7 @@ struct CatalogView: View {
                         Divider()
                         Button("想收清單") { showingWishList = true }
                         NavigationLink("更新紀錄") { UsagiUpdatesView() }
+                        NavigationLink("收藏時間軸") { CollectionTimelineView(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, collectionStore: collectionStore) }
                         NavigationLink("關於本站") { UsagiAboutView() }
                         NavigationLink("隱私權政策") { UsagiPrivacyView() }
                         NavigationLink("服務條款") { UsagiTermsView() }

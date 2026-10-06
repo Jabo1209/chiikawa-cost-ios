@@ -121,6 +121,7 @@ enum CatalogFilter: String, CaseIterable, Identifiable {
 final class CollectionStore: ObservableObject {
     @Published private(set) var collectedIDs: Set<Int> = []
     @Published private(set) var wantedIDs: Set<Int> = []
+    @Published private(set) var receivedDates: [Int: Date] = [:]
     @Published private(set) var pendingChanges: [PendingCollectionChange] = []
 
     private var fileURL: URL {
@@ -131,7 +132,13 @@ final class CollectionStore: ObservableObject {
     init() { load() }
 
     func toggleCollected(_ id: Int) {
-        if collectedIDs.contains(id) { collectedIDs.remove(id) } else { collectedIDs.insert(id) }
+        if collectedIDs.contains(id) {
+            collectedIDs.remove(id)
+            receivedDates.removeValue(forKey: id)
+        } else {
+            collectedIDs.insert(id)
+            receivedDates[id] = Date()
+        }
         recordPendingChange(for: id)
         persist()
     }
@@ -154,6 +161,9 @@ final class CollectionStore: ObservableObject {
 
     func applyRemoteCollected(_ ids: Set<Int>) {
         collectedIDs = ids
+        let now = Date()
+        for id in ids where receivedDates[id] == nil { receivedDates[id] = now }
+        receivedDates = receivedDates.filter { ids.contains($0.key) }
         persist()
     }
 
@@ -161,11 +171,13 @@ final class CollectionStore: ObservableObject {
         let collected: [Int]
         let wanted: [Int]
         let pendingChanges: [PendingCollectionChange]
+        let receivedDates: [Int: Date]
 
-        init(collected: [Int], wanted: [Int], pendingChanges: [PendingCollectionChange]) {
+        init(collected: [Int], wanted: [Int], pendingChanges: [PendingCollectionChange], receivedDates: [Int: Date]) {
             self.collected = collected
             self.wanted = wanted
             self.pendingChanges = pendingChanges
+            self.receivedDates = receivedDates
         }
 
         init(from decoder: Decoder) throws {
@@ -173,6 +185,7 @@ final class CollectionStore: ObservableObject {
             collected = try container.decodeIfPresent([Int].self, forKey: .collected) ?? []
             wanted = try container.decodeIfPresent([Int].self, forKey: .wanted) ?? []
             pendingChanges = try container.decodeIfPresent([PendingCollectionChange].self, forKey: .pendingChanges) ?? []
+            receivedDates = try container.decodeIfPresent([Int: Date].self, forKey: .receivedDates) ?? [:]
         }
     }
 
@@ -193,13 +206,14 @@ final class CollectionStore: ObservableObject {
             collectedIDs = Set(payload.collected)
             wantedIDs = Set(payload.wanted)
             pendingChanges = payload.pendingChanges
+            receivedDates = payload.receivedDates
         } catch { /* A corrupt cache should not prevent the catalogue from opening. */ }
     }
 
     private func persist() {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let payload = Payload(collected: collectedIDs.sorted(), wanted: wantedIDs.sorted(), pendingChanges: pendingChanges)
+            let payload = Payload(collected: collectedIDs.sorted(), wanted: wantedIDs.sorted(), pendingChanges: pendingChanges, receivedDates: receivedDates)
             try JSONEncoder().encode(payload).write(to: fileURL, options: .atomic)
         } catch { /* The next local change will retry. */ }
     }
