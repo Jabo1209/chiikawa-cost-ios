@@ -44,29 +44,66 @@ extension Color {
 
 struct UsagiPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let label = configuration.label
             .font(.subheadline.weight(.semibold))
             .foregroundColor(.white)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(UsagiTheme.accentPink.opacity(configuration.isPressed ? 0.72 : 1), in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
+
+        Group {
+            if #available(iOS 26.0, *) {
+                label.glassEffect(.regular.tint(UsagiTheme.accentPink).interactive(), in: .rect(cornerRadius: UsagiTheme.controlRadius))
+            } else {
+                label.background(UsagiTheme.accentPink.opacity(configuration.isPressed ? 0.72 : 1), in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
+            }
+        }
     }
 }
 
 struct UsagiSecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let label = configuration.label
             .font(.subheadline.weight(.medium))
             .foregroundColor(UsagiTheme.text)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous)
-                    .stroke(UsagiTheme.border, lineWidth: 1)
-            }
             .opacity(configuration.isPressed ? 0.72 : 1)
+
+        Group {
+            if #available(iOS 26.0, *) {
+                label.glassEffect(.regular.interactive(), in: .rect(cornerRadius: UsagiTheme.controlRadius))
+            } else {
+                label
+                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous)
+                            .stroke(UsagiTheme.border, lineWidth: 1)
+                    }
+            }
+        }
+    }
+}
+
+extension View {
+    /// A single shared surface for controls. Liquid Glass is used on iOS 26+
+    /// (including iOS 27), with the existing themed surface retained below it.
+    @ViewBuilder
+    func usagiGlass(cornerRadius: CGFloat = UsagiTheme.controlRadius, tint: Color? = nil) -> some View {
+        if #available(iOS 26.0, *) {
+            if let tint {
+                self.glassEffect(.regular.tint(tint).interactive(), in: .rect(cornerRadius: cornerRadius))
+            } else {
+                self.glassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius))
+            }
+        } else {
+            self
+                .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(UsagiTheme.border, lineWidth: 1)
+                }
+        }
     }
 }

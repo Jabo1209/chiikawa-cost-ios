@@ -52,6 +52,7 @@ struct CatalogView: View {
                     .padding(.bottom, 28)
                 }
                 .background(UsagiTheme.background.ignoresSafeArea())
+                .scrollContentBackground(.hidden)
             .onChange(of: catalogStore.selectedTabName) { name in
                 catalogStore.selectedTypeName = nil
                 if let name { withAnimation { proxy.scrollTo(name, anchor: .top) } }
@@ -59,6 +60,8 @@ struct CatalogView: View {
             }
             .navigationTitle("兔兔收藏圖鑑")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(UsagiTheme.background, for: .navigationBar)
+            .toolbarColorScheme(darkMode ? .dark : .light, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -230,9 +233,9 @@ private struct PendingSyncBanner: View {
                 .foregroundColor(UsagiTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .usagiGlass(cornerRadius: UsagiTheme.controlRadius, tint: UsagiTheme.accentPinkSoft)
     }
 }
 
@@ -480,8 +483,7 @@ private struct CatalogHeader: View {
                 .foregroundColor(UsagiTheme.mutedText)
         }
         .padding(18)
-        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.panelRadius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: UsagiTheme.panelRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
+        .usagiGlass(cornerRadius: UsagiTheme.panelRadius)
     }
 }
 
@@ -503,6 +505,7 @@ private struct CatalogTabBar: View {
                             .overlay { Capsule().stroke(selected == tab.name ? .clear : UsagiTheme.border, lineWidth: 1) }
                     }
                     .buttonStyle(.plain)
+                    .usagiGlass(cornerRadius: 999, tint: selected == tab.name ? UsagiTheme.accentPink : nil)
                 }
             }
         }
@@ -525,6 +528,7 @@ private struct CatalogFilterBar: View {
                             .background(selection == filter ? UsagiTheme.accentPinkSoft : UsagiTheme.surfaceSoft, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .usagiGlass(cornerRadius: 999, tint: selection == filter ? UsagiTheme.accentPinkSoft : nil)
                 }
             }
         }
