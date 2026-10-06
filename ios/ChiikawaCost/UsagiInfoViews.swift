@@ -243,10 +243,9 @@ struct CollectionTimelineView: View {
         .navigationTitle("收藏時間軸")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadRemoteTimeline() }
-        .overlay {
-            if selectedDate != nil {
-                TimelineCarouselOverlay(date: selectedDate ?? "", entries: selectedEntries) { selectedDate = nil }
-            }
+        .fullScreenCover(isPresented: Binding(get: { selectedDate != nil }, set: { if !$0 { selectedDate = nil } })) {
+            TimelineCarouselOverlay(date: selectedDate ?? "", entries: selectedEntries) { selectedDate = nil }
+                .interactiveDismissDisabled(true)
         }
     }
 
