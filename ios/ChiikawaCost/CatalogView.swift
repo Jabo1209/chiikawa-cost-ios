@@ -11,6 +11,7 @@ struct CatalogView: View {
     @State private var syncing = false
     @State private var showingWishList = false
     @State private var wishIDs: Set<Int> = []
+    @State private var showingPassport = false
 
     var body: some View {
         NavigationStack {
@@ -63,6 +64,7 @@ struct CatalogView: View {
                         }
                         Divider()
                         Button("想收清單") { showingWishList = true }
+                        Button("分享收藏護照") { showingPassport = true }
                         NavigationLink("更新紀錄") { UsagiUpdatesView() }
                         NavigationLink("收藏時間軸") { CollectionTimelineView(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, collectionStore: collectionStore) }
                         NavigationLink("關於本站") { UsagiAboutView() }
@@ -95,6 +97,9 @@ struct CatalogView: View {
             .sheet(isPresented: $showingLogin) { LoginSheet(authStore: authStore) }
             .sheet(isPresented: $showingWishList) {
                 WishListSheet(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, selectedIDs: $wishIDs)
+            }
+            .sheet(isPresented: $showingPassport) {
+                PassportSheet(catalog: catalogStore.catalog, collectedIDs: collectionStore.collectedIDs)
             }
         }
         .tint(UsagiTheme.accentPink)
@@ -202,6 +207,56 @@ private struct WishListSheet: View {
         var renderer = ImageRenderer(content: WishImageCanvas(items: selectedItems, withNames: withNames))
         renderer.scale = 3
         preview = renderer.uiImage
+    }
+}
+
+private struct PassportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let catalog: SiteCatalog?
+    let collectedIDs: Set<Int>
+    @State private var nickname = ""
+    @State private var bio = ""
+    @State private var passportURL: URL?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text("分享目前已收藏的快照。朋友開啟連結後會看到唯讀的收藏護照，不會改動你的資料。")
+                        .font(.subheadline).foregroundColor(UsagiTheme.mutedText)
+                }
+                Section("護照資訊") {
+                    TextField("收藏家暱稱（選填）", text: $nickname)
+                        .onChange(of: nickname) { value in nickname = String(value.prefix(20)); passportURL = nil }
+                    TextField("一句介紹（選填）", text: $bio, axis: .vertical)
+                        .lineLimit(2...4)
+                        .onChange(of: bio) { value in bio = String(value.prefix(50)); passportURL = nil }
+                }
+                Section("收藏統計") {
+                    LabeledContent("已收藏", value: "\(collectedIDs.count) 件")
+                    LabeledContent("圖鑑總數", value: "\((catalog?.tabs ?? []).flatMap { $0.items }.count) 件")
+                }
+                if let passportURL {
+                    Section {
+                        ShareLink(item: passportURL) { Label("分享收藏護照連結", systemImage: "square.and.arrow.up") }
+                        Text(passportURL.absoluteString).font(.caption2).foregroundColor(UsagiTheme.mutedText).textSelection(.enabled)
+                    }
+                } else {
+                    Section { Button("產生收藏護照") { generate() }.buttonStyle(UsagiPrimaryButtonStyle()).disabled(catalog == nil || collectedIDs.isEmpty) }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(UsagiTheme.background)
+            .navigationTitle("收藏護照")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+        }
+        .tint(UsagiTheme.accentPink)
+    }
+
+    private func generate() {
+        guard let catalog else { return }
+        passportURL = UsagiPassportEncoder.makeURL(catalog: catalog, collectedIDs: collectedIDs, nickname: nickname, bio: bio)
     }
 }
 
