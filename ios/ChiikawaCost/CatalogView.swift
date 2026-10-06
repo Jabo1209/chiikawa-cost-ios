@@ -102,7 +102,14 @@ struct CatalogView: View {
                 PassportSheet(catalog: catalogStore.catalog, collectedIDs: collectionStore.collectedIDs)
             }
         }
-        .tint(UsagiTheme.accentPink)
+            .tint(UsagiTheme.accentPink)
+            .onChange(of: authStore.accessToken) { token in
+                guard let token else { return }
+                Task { await loadRemoteCollection(token: token) }
+            }
+            .task {
+                if let token = authStore.accessToken { await loadRemoteCollection(token: token) }
+            }
     }
 
     private func synchronize() async {
@@ -116,6 +123,14 @@ struct CatalogView: View {
             collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: token))
         } catch {
             authStore.errorMessage = "同步失敗：\(error.localizedDescription)"
+        }
+    }
+
+    private func loadRemoteCollection(token: String) async {
+        do {
+            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: token))
+        } catch {
+            authStore.errorMessage = "讀取雲端收藏失敗：\(error.localizedDescription)"
         }
     }
 }
