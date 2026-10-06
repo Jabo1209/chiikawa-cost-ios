@@ -57,9 +57,22 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             }
         }
         session.presentationContextProvider = self
+        // Supabase Auth accepts the publishable key on the authorize request.
+        // ASWebAuthenticationSession supports custom headers for this initial load.
+        session.additionalHeaderFields = ["apikey": publishableKey]
         session.prefersEphemeralWebBrowserSession = false
         authSession = session
-        session.start()
+        guard session.canStart else {
+            authSession = nil
+            isSigningIn = false
+            errorMessage = "登入視窗目前無法開啟，請關閉其他登入視窗後重試。"
+            return
+        }
+        if !session.start() {
+            authSession = nil
+            isSigningIn = false
+            errorMessage = "登入視窗無法啟動，請稍後再試。"
+        }
     }
 
     func signOut() {
