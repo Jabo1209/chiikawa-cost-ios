@@ -23,7 +23,7 @@ struct CatalogView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        CatalogHeader(catalog: catalogStore.catalog, isLoading: catalogStore.isLoading, refresh: { Task { await catalogStore.refresh() } })
+                        CatalogHeader(catalog: catalogStore.catalog, isLoading: catalogStore.isLoading, isSignedIn: authStore.isSignedIn, refresh: { Task { await catalogStore.refresh() } }, login: { showingLogin = true })
                         if !collectionStore.pendingChanges.isEmpty {
                             PendingSyncBanner(count: collectionStore.pendingChanges.count) { showingSyncPrompt = true }
                         }
@@ -441,7 +441,9 @@ private struct LoginSheet: View {
 private struct CatalogHeader: View {
     let catalog: SiteCatalog?
     let isLoading: Bool
+    let isSignedIn: Bool
     let refresh: () -> Void
+    let login: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -455,6 +457,14 @@ private struct CatalogHeader: View {
                         .foregroundColor(UsagiTheme.mutedText)
                 }
                 Spacer()
+                if !isSignedIn {
+                    Button("Google 登入", action: login)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(UsagiTheme.accentPink, in: Capsule())
+                }
                 Button(action: refresh) {
                     Image(systemName: isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                         .font(.headline)
@@ -613,7 +623,7 @@ private struct CatalogCard: View {
         .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(collected ? UsagiTheme.accentPink : UsagiTheme.border, lineWidth: collected ? 1.5 : 1) }
         .shadow(color: .black.opacity(0.04), radius: 7, y: 3)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture(perform: onCollect)
     }
 }
 
