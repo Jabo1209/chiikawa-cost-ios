@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CatalogView: View {
     @StateObject private var catalogStore = CatalogStore()
@@ -8,6 +9,8 @@ struct CatalogView: View {
     @State private var showingSyncPrompt = false
     @State private var showingLogin = false
     @State private var syncing = false
+    @State private var showingWishList = false
+    @State private var wishIDs: Set<Int> = []
 
     var body: some View {
         NavigationStack {
@@ -59,6 +62,7 @@ struct CatalogView: View {
                             Button("Google 登入") { showingLogin = true }
                         }
                         Divider()
+                        Button("想收清單") { showingWishList = true }
                         NavigationLink("更新紀錄") { UsagiUpdatesView() }
                         NavigationLink("關於本站") { UsagiAboutView() }
                         NavigationLink("隱私權政策") { UsagiPrivacyView() }
@@ -88,6 +92,9 @@ struct CatalogView: View {
                 Text(authStore.isSignedIn ? "有 \(collectionStore.pendingChanges.count) 筆收藏變更尚未上傳。確認後才會寫入會員帳號。" : "收藏變更已保留在手機。登入後才能同步到會員帳號。")
             }
             .sheet(isPresented: $showingLogin) { LoginSheet(authStore: authStore) }
+            .sheet(isPresented: $showingWishList) {
+                WishListSheet(items: (catalogStore.catalog?.tabs ?? []).flatMap { $0.items }, selectedIDs: $wishIDs)
+            }
         }
         .tint(UsagiTheme.accentPink)
     }
@@ -120,6 +127,134 @@ private struct PendingSyncBanner: View {
                 .background(UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct WishListSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let items: [CatalogItem]
+    @Binding var selectedIDs: Set<Int>
+    @State private var withNames = true
+    @State private var preview: UIImage?
+
+    private var selectedItems: [CatalogItem] { items.filter { selectedIDs.contains($0.id) } }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack {
+                    Text("已選 \(selectedItems.count) 個").font(.subheadline.weight(.semibold)).foregroundColor(UsagiTheme.text)
+                    Spacer()
+                    Picker("樣式", selection: $withNames) {
+                        Text("帶名字").tag(true)
+                        Text("只有圖").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                }
+                .padding(.horizontal, 16)
+
+                if selectedItems.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "heart").font(.system(size: 42)).foregroundColor(UsagiTheme.accentPink)
+                        Text("還沒有選擇想收的商品").foregroundColor(UsagiTheme.mutedText)
+                        Text("從下方點選卡片加入清單").font(.caption).foregroundColor(UsagiTheme.mutedText)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                            ForEach(items) { item in
+                                WishPickerCard(item: item, selected: selectedIDs.contains(item.id)) {
+                                    if selectedIDs.contains(item.id) { selectedIDs.remove(item.id) } else { selectedIDs.insert(item.id) }
+                                    renderPreview()
+                                }
+                            }
+                        }
+                        .padding(16)
+                    }
+                }
+            }
+            .background(UsagiTheme.background)
+            .navigationTitle("想收清單")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if let preview, let data = preview.pngData() {
+                        ShareLink(item: data, preview: SharePreview("想收清單", image: Image(uiImage: preview))) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .disabled(selectedItems.isEmpty)
+                    }
+                }
+            }
+            .onChange(of: withNames) { _ in renderPreview() }
+            .task { renderPreview() }
+        }
+        .presentationDetents([.large])
+        .tint(UsagiTheme.accentPink)
+    }
+
+    private func renderPreview() {
+        guard !selectedItems.isEmpty else { preview = nil; return }
+        var renderer = ImageRenderer(content: WishImageCanvas(items: selectedItems, withNames: withNames))
+        renderer.scale = 3
+        preview = renderer.uiImage
+    }
+}
+
+private struct WishPickerCard: View {
+    let item: CatalogItem
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                CachedCatalogImage(path: item.img)
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                Text(item.name).font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.text).lineLimit(2)
+            }
+            .padding(8)
+            .background(selected ? UsagiTheme.accentPinkSoft : UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(selected ? UsagiTheme.accentPink : UsagiTheme.border, lineWidth: selected ? 1.5 : 1) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct WishImageCanvas: View {
+    let items: [CatalogItem]
+    let withNames: Bool
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 10), count: withNames ? 4 : 6) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("想收清單").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
+            HStack {
+                Text("共 \(items.count) 個").font(.caption).foregroundColor(UsagiTheme.mutedText)
+                Spacer()
+                Text(Date.now.formatted(.dateTime.year().month().day())).font(.caption).foregroundColor(UsagiTheme.mutedText)
+            }
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(items) { item in
+                    VStack(spacing: 5) {
+                        CachedCatalogImage(path: item.img)
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(1, contentMode: .fit)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        if withNames { Text(item.name).font(.system(size: 10, weight: .semibold)).foregroundColor(UsagiTheme.text).lineLimit(2).multilineTextAlignment(.center) }
+                    }
+                    .padding(6)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .background(Color(hex: 0xFDEFC8))
     }
 }
 
