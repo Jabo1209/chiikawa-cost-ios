@@ -36,7 +36,8 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
             URLQueryItem(name: "provider", value: "google"),
             URLQueryItem(name: "redirect_to", value: "chiikawacost://auth-callback"),
             URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256")
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "apikey", value: publishableKey)
         ]
         guard let url = components.url else { isSigningIn = false; return }
 
@@ -59,7 +60,9 @@ final class UsagiAuthStore: NSObject, ObservableObject, ASWebAuthenticationPrese
         session.presentationContextProvider = self
         // Supabase Auth accepts the publishable key on the authorize request.
         // ASWebAuthenticationSession supports custom headers for this initial load.
-        session.additionalHeaderFields = ["apikey": publishableKey]
+        if #available(iOS 17.4, *) {
+            session.additionalHeaderFields = ["apikey": publishableKey]
+        }
         session.prefersEphemeralWebBrowserSession = false
         authSession = session
         guard session.canStart else {
