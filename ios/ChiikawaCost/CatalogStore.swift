@@ -156,7 +156,8 @@ final class CollectionStore: ObservableObject {
 
     func toggleWanted(_ id: Int) {
         if wantedIDs.contains(id) { wantedIDs.remove(id) } else { wantedIDs.insert(id) }
-        recordPendingChange(for: id)
+        // 「想收」是裝置端的瀏覽整理狀態，不會寫入收藏同步佇列，
+        // 避免切換想收時被誤當成取消雲端收藏。
         persist()
     }
 
