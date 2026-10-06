@@ -3,7 +3,11 @@ import SwiftUI
 struct CatalogView: View {
     @StateObject private var catalogStore = CatalogStore()
     @StateObject private var collectionStore = CollectionStore()
+    @StateObject private var authStore = UsagiAuthStore()
     @State private var selectedItem: CatalogItem?
+    @State private var showingSyncPrompt = false
+    @State private var showingLogin = false
+    @State private var syncing = false
 
     var body: some View {
         NavigationStack {
@@ -11,6 +15,9 @@ struct CatalogView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         CatalogHeader(catalog: catalogStore.catalog, isLoading: catalogStore.isLoading, refresh: { Task { await catalogStore.refresh() } })
+                        if !collectionStore.pendingChanges.isEmpty {
+                            PendingSyncBanner(count: collectionStore.pendingChanges.count) { showingSyncPrompt = true }
+                        }
                         if let tabs = catalogStore.catalog?.tabs, !tabs.isEmpty {
                             CatalogTabBar(tabs: tabs, selected: $catalogStore.selectedTabName)
                             CatalogFilterBar(selection: $catalogStore.filter)
@@ -44,6 +51,13 @@ struct CatalogView: View {
                     Menu {
                         Button("重新整理") { Task { await catalogStore.refresh() } }
                         Button("清除搜尋") { catalogStore.searchText = "" }
+                        Divider()
+                        if authStore.isSignedIn {
+                            Button("同步收藏") { showingSyncPrompt = true }
+                            Button("登出", role: .destructive) { authStore.signOut() }
+                        } else {
+                            Button("Google 登入") { showingLogin = true }
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .foregroundColor(UsagiTheme.text)
@@ -60,6 +74,69 @@ struct CatalogView: View {
                     toggleWanted: { collectionStore.toggleWanted(item.id) }
                 )
             }
+            .alert("同步收藏", isPresented: $showingSyncPrompt) {
+                Button("稍後") {}
+                Button(authStore.isSignedIn ? "同步到雲端" : "先登入") {
+                    if authStore.isSignedIn { Task { await synchronize() } } else { showingLogin = true }
+                }
+            } message: {
+                Text(authStore.isSignedIn ? "有 \(collectionStore.pendingChanges.count) 筆收藏變更尚未上傳。確認後才會寫入會員帳號。" : "收藏變更已保留在手機。登入後才能同步到會員帳號。")
+            }
+            .sheet(isPresented: $showingLogin) { LoginSheet(authStore: authStore) }
+        }
+        .tint(UsagiTheme.accentPink)
+    }
+
+    private func synchronize() async {
+        guard let token = authStore.accessToken, let userID = authStore.userID, !syncing else { return }
+        syncing = true
+        defer { syncing = false }
+        do {
+            let pending = collectionStore.pendingChanges
+            try await SupabaseCollectionSync().upload(pending, accessToken: token, userID: userID)
+            collectionStore.markSynchronized(Set(pending.map(\.itemID)))
+            collectionStore.applyRemoteCollected(try await SupabaseCollectionSync().fetchCollected(accessToken: token))
+        } catch {
+            authStore.errorMessage = "同步失敗：\(error.localizedDescription)"
+        }
+    }
+}
+
+private struct PendingSyncBanner: View {
+    let count: Int
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label("有 \(count) 筆收藏變更待同步", systemImage: "arrow.triangle.2.circlepath")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(UsagiTheme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: UsagiTheme.controlRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct LoginSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var authStore: UsagiAuthStore
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
+                Text("登入兔兔收藏圖鑑").font(.title3.weight(.bold)).foregroundColor(UsagiTheme.text)
+                Text("登入後可以把本機收藏同步到同一個 Google 帳號。登入前，所有資料仍會保留在手機裡。")
+                    .font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
+                Button("使用 Google 登入") { authStore.signIn() }.buttonStyle(UsagiPrimaryButtonStyle()).disabled(authStore.isSigningIn)
+                if let errorMessage = authStore.errorMessage { Text(errorMessage).font(.caption).foregroundColor(UsagiTheme.danger).multilineTextAlignment(.center) }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(UsagiTheme.background.ignoresSafeArea())
+            .navigationTitle("登入")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
         .tint(UsagiTheme.accentPink)
     }
@@ -183,12 +260,7 @@ private struct CatalogCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                AsyncImage(url: URL(string: item.img)) { phase in
-                    switch phase {
-                    case .success(let image): image.resizable().scaledToFit()
-                    default: Image(systemName: "photo").font(.title2).foregroundColor(UsagiTheme.mutedText)
-                    }
-                }
+                CachedCatalogImage(path: item.img)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -241,12 +313,7 @@ private struct CatalogItemSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    AsyncImage(url: URL(string: item.img)) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFit()
-                        default: Image(systemName: "photo").font(.largeTitle).foregroundColor(UsagiTheme.mutedText)
-                        }
-                    }
+                    CachedCatalogImage(path: item.img)
                     .frame(maxWidth: .infinity)
                     .frame(height: 260)
                     .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))

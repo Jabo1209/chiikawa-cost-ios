@@ -16,6 +16,9 @@
 		A10000000000000000000008 /* CatalogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* CatalogStore.swift */; };
 		A10000000000000000000009 /* CatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* CatalogView.swift */; };
 		A1000000000000000000000A /* AppShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* AppShellView.swift */; };
+		A1000000000000000000000B /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* ImageCache.swift */; };
+		A1000000000000000000000C /* UsagiAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* UsagiAuth.swift */; };
+		A1000000000000000000000D /* CollectionSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* CollectionSync.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +36,9 @@
 		A20000000000000000000012 /* CatalogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* AppShellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppShellView.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
+		A20000000000000000000016 /* UsagiAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsagiAuth.swift; sourceTree = "<group>"; };
+		A20000000000000000000017 /* CollectionSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionSync.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +74,9 @@
 				A20000000000000000000012 /* CatalogStore.swift */,
 				A20000000000000000000013 /* CatalogView.swift */,
 				A20000000000000000000014 /* AppShellView.swift */,
+				A20000000000000000000015 /* ImageCache.swift */,
+				A20000000000000000000016 /* UsagiAuth.swift */,
+				A20000000000000000000017 /* CollectionSync.swift */,
 				A20000000000000000000003 /* Info.plist */,
 			);
 			path = ChiikawaCost;
@@ -144,6 +153,9 @@
 				A10000000000000000000008 /* CatalogStore.swift in Sources */,
 				A10000000000000000000009 /* CatalogView.swift in Sources */,
 				A1000000000000000000000A /* AppShellView.swift in Sources */,
+				A1000000000000000000000B /* ImageCache.swift in Sources */,
+				A1000000000000000000000C /* UsagiAuth.swift in Sources */,
+				A1000000000000000000000D /* CollectionSync.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
