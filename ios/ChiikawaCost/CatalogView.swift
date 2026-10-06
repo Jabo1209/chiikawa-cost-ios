@@ -62,10 +62,8 @@ struct CatalogView: View {
                             CatalogGrid(
                                 items: catalogStore.visibleItems(in: catalogStore.selectedTab ?? tabs[0], collectedIDs: collectionStore.collectedIDs, wantedIDs: collectionStore.wantedIDs),
                                 collectedIDs: collectionStore.collectedIDs,
-                                wantedIDs: collectionStore.wantedIDs,
                                 onTap: { selectedItem = $0 },
-                                onCollect: { toggleCollected($0) },
-                                onWant: collectionStore.toggleWanted
+                                onCollect: { toggleCollected($0) }
                             )
                         } else if let errorMessage = catalogStore.errorMessage {
                             CatalogEmptyState(message: errorMessage, retry: { Task { await catalogStore.refresh() } })
@@ -665,21 +663,20 @@ private struct CatalogTypeBar: View {
 private struct CatalogGrid: View {
     let items: [CatalogItem]
     let collectedIDs: Set<Int>
-    let wantedIDs: Set<Int>
     let onTap: (CatalogItem) -> Void
     let onCollect: (Int) -> Void
-    let onWant: (Int) -> Void
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4),
+            spacing: 8
+        ) {
             ForEach(items) { item in
                 CatalogCard(
                     item: item,
                     collected: collectedIDs.contains(item.id),
-                    wanted: wantedIDs.contains(item.id),
                     onTap: { onTap(item) },
-                    onCollect: { onCollect(item.id) },
-                    onWant: { onWant(item.id) }
+                    onCollect: { onCollect(item.id) }
                 )
             }
         }
@@ -689,67 +686,49 @@ private struct CatalogGrid: View {
 private struct CatalogCard: View {
     let item: CatalogItem
     let collected: Bool
-    let wanted: Bool
     let onTap: () -> Void
     let onCollect: () -> Void
-    let onWant: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(UsagiTheme.surfaceSoft)
+        VStack(spacing: 5) {
+            ZStack(alignment: .topLeading) {
                 CachedCatalogImage(path: item.img)
-                    .frame(width: 118, height: 118)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(1, contentMode: .fit)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                HStack(spacing: 5) {
-                    if wanted { Image(systemName: "heart.fill") }
-                    if collected { Image(systemName: "checkmark") }
-                }
-                .font(.caption.weight(.bold))
-                .foregroundColor(.white)
-                .padding(7)
-                .background(collected ? UsagiTheme.accentPink : UsagiTheme.accent, in: Capsule())
-                .padding(7)
-            }
-            .overlay(alignment: .topLeading) {
                 Button(action: onTap) {
                     Image(systemName: "info.circle.fill")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundColor(UsagiTheme.accentPink)
-                        .padding(7)
-                        .background(UsagiTheme.surface, in: Circle())
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(UsagiTheme.surface)
+                        .padding(5)
+                        .background(UsagiTheme.accentPink, in: Circle())
                 }
                 .buttonStyle(.plain)
-                .padding(6)
+                .padding(5)
+            }
+            .overlay(alignment: .topTrailing) {
+                if collected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(6)
+                        .background(UsagiTheme.accentPink, in: Circle())
+                        .padding(5)
+                }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 136)
 
             Text(item.name)
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundColor(UsagiTheme.text)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .frame(height: 38, alignment: .top)
-            if let size = item.size, !size.isEmpty {
-                Text(size).font(.caption).foregroundColor(UsagiTheme.mutedText).lineLimit(1)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 18, alignment: .top)
-            } else {
-                Color.clear.frame(height: 18)
-            }
-            HStack(spacing: 6) {
-                Button(action: onWant) { Image(systemName: wanted ? "heart.fill" : "heart") }
-                Spacer()
-            }
-            .font(.subheadline)
-            .foregroundColor(UsagiTheme.accentPink)
-            .buttonStyle(.plain)
+                .frame(height: 26, alignment: .top)
         }
-        .padding(10)
+        .padding(5)
         .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(collected ? UsagiTheme.accentPink : UsagiTheme.border, lineWidth: collected ? 1.5 : 1) }
         .shadow(color: .black.opacity(0.04), radius: 7, y: 3)
