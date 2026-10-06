@@ -599,45 +599,7 @@ private struct CatalogItemSheet: View {
                         Button(isCollected ? "取消收藏" : "加入收藏", action: toggleCollected).buttonStyle(UsagiPrimaryButtonStyle())
                         Button(isWanted ? "取消想收" : "加入想收", action: toggleWanted).buttonStyle(UsagiSecondaryButtonStyle())
                     }
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("私人收藏資料").font(.headline).foregroundColor(UsagiTheme.text)
-                        if !canEditDetails {
-                            Text("登入後才能編輯購買與收藏資料").font(.caption).foregroundColor(UsagiTheme.mutedText)
-                        }
-                        Toggle("已填寫收到日期", isOn: Binding(
-                            get: { details.receivedOn != nil },
-                            set: { details.receivedOn = $0 ? (details.receivedOn ?? Date()) : nil }
-                        ))
-                        .disabled(!canEditDetails || !isCollected)
-                        if details.receivedOn != nil {
-                            DatePicker("收到日期", selection: Binding(get: { details.receivedOn ?? Date() }, set: { details.receivedOn = $0 }), displayedComponents: .date)
-                                .disabled(!canEditDetails || !isCollected)
-                        }
-                        Toggle("已填寫購買日期", isOn: Binding(
-                            get: { details.purchaseDate != nil },
-                            set: { details.purchaseDate = $0 ? (details.purchaseDate ?? Date()) : nil }
-                        ))
-                        .disabled(!canEditDetails || !isCollected)
-                        if details.purchaseDate != nil {
-                            DatePicker("購買日期", selection: Binding(get: { details.purchaseDate ?? Date() }, set: { details.purchaseDate = $0 }), displayedComponents: .date)
-                                .disabled(!canEditDetails || !isCollected)
-                        }
-                        MoneyField(title: "入手價格", value: Binding(get: { details.purchasePrice ?? 0 }, set: { details.purchasePrice = $0 == 0 ? nil : $0 }))
-                            .disabled(!canEditDetails || !isCollected)
-                        MoneyField(title: "運費", value: Binding(get: { details.shippingFee ?? 0 }, set: { details.shippingFee = $0 == 0 ? nil : $0 }))
-                            .disabled(!canEditDetails || !isCollected)
-                        TextField("購買平台", text: $details.purchasePlatform)
-                            .disabled(!canEditDetails || !isCollected)
-                        TextField("備註", text: $details.notes, axis: .vertical)
-                            .lineLimit(3...6)
-                            .disabled(!canEditDetails || !isCollected)
-                        Button("儲存資料") { saveDetails(details) }
-                            .buttonStyle(UsagiPrimaryButtonStyle())
-                            .disabled(!canEditDetails || !isCollected)
-                    }
-                    .padding(14)
-                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
+                    CollectionDetailsEditor(details: $details, editable: canEditDetails && isCollected, save: saveDetails)
                 }
                 .padding(16)
             }
@@ -648,6 +610,83 @@ private struct CatalogItemSheet: View {
         }
         .presentationDetents([.medium, .large])
         .tint(UsagiTheme.accentPink)
+    }
+}
+
+private struct CollectionDetailsEditor: View {
+    @Binding var details: CollectionDetails
+    let editable: Bool
+    let save: (CollectionDetails) -> Void
+
+    private var receivedDate: Binding<Date> {
+        Binding(get: { details.receivedOn ?? Date() }, set: { details.receivedOn = $0 })
+    }
+
+    private var purchaseDate: Binding<Date> {
+        Binding(get: { details.purchaseDate ?? Date() }, set: { details.purchaseDate = $0 })
+    }
+
+    private var receivedToggle: Binding<Bool> {
+        Binding(get: { details.receivedOn != nil }, set: { details.receivedOn = $0 ? (details.receivedOn ?? Date()) : nil })
+    }
+
+    private var purchaseToggle: Binding<Bool> {
+        Binding(get: { details.purchaseDate != nil }, set: { details.purchaseDate = $0 ? (details.purchaseDate ?? Date()) : nil })
+    }
+
+    private var purchasePrice: Binding<Double> {
+        Binding(get: { details.purchasePrice ?? 0 }, set: { details.purchasePrice = $0 == 0 ? nil : $0 })
+    }
+
+    private var shippingFee: Binding<Double> {
+        Binding(get: { details.shippingFee ?? 0 }, set: { details.shippingFee = $0 == 0 ? nil : $0 })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("私人收藏資料").font(.headline).foregroundColor(UsagiTheme.text)
+            if !editable { Text("登入並收藏後才能編輯購買與收藏資料").font(.caption).foregroundColor(UsagiTheme.mutedText) }
+            Toggle("已填寫收到日期", isOn: receivedToggle).disabled(!editable)
+            if details.receivedOn != nil { DatePicker("收到日期", selection: receivedDate, displayedComponents: .date).disabled(!editable) }
+            Toggle("已填寫購買日期", isOn: purchaseToggle).disabled(!editable)
+            if details.purchaseDate != nil { DatePicker("購買日期", selection: purchaseDate, displayedComponents: .date).disabled(!editable) }
+            CatalogMoneyField(title: "入手價格", value: purchasePrice).disabled(!editable)
+            CatalogMoneyField(title: "運費", value: shippingFee).disabled(!editable)
+            TextField("購買平台", text: $details.purchasePlatform).disabled(!editable)
+            TextField("備註", text: $details.notes, axis: .vertical).lineLimit(3...6).disabled(!editable)
+            Button("儲存資料") { save(details) }.buttonStyle(UsagiPrimaryButtonStyle()).disabled(!editable)
+        }
+        .padding(14)
+        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(UsagiTheme.border, lineWidth: 1) }
+    }
+}
+
+private struct CatalogMoneyField: View {
+    let title: String
+    @Binding var value: Double
+    @State private var text: String
+
+    init(title: String, value: Binding<Double>) {
+        self.title = title
+        self._value = value
+        self._text = State(initialValue: value.wrappedValue == 0 ? "" : String(format: "%g", value.wrappedValue))
+    }
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            TextField("未記錄", text: $text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 140)
+                .onChange(of: text) { newValue in
+                    let normalized = newValue.replacingOccurrences(of: ",", with: "")
+                    if normalized != newValue { text = normalized }
+                    value = max(0, Double(normalized) ?? 0)
+                }
+        }
     }
 }
 
