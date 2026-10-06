@@ -22,3 +22,13 @@ Excel 若正在 Microsoft Excel 開啟而被鎖定，請先關閉再儲存。請
 - 刪除 App 也會刪除手機內資料，刪除前請先匯出備份。
 
 在 macOS 以 Xcode 開啟 `ios/ChiikawaCost.xcodeproj`，設定自己的 Team 與 Bundle Identifier 後即可安裝至 iPhone。`.github/workflows/ios-build.yml` 會在 GitHub 的 macOS runner 產出 unsigned IPA；若要安裝到實機，仍需使用 Apple Developer 憑證簽署。
+
+### 原生兔兔圖鑑同步設定
+
+iPhone 版的「兔兔圖鑑」是原生 SwiftUI，不使用 WebView。圖鑑與圖片會先快取在手機；收藏變更會保留在本機的待同步佇列，只有使用者按下確認後才會寫入 Supabase。
+
+若要啟用 Google 登入與收藏同步，請在 usagi-dex 使用的 Supabase 專案中，將以下 URL 加入 Auth 的 Redirect URLs：
+
+`chiikawacost://auth-callback`
+
+App 只使用 publishable key；不要把 `service_role` 或 secret key 放進 iOS 專案。若沒有設定 redirect URL，圖鑑仍可離線瀏覽與使用本機收藏，但登入同步會失敗。
