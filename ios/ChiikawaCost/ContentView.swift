@@ -374,6 +374,12 @@ private struct PlatformIcon: View {
                 Image(assetName)
                     .resizable()
                     .scaledToFit()
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: assetName == "platform-chiikawa-official" ? 9 : 0,
+                            style: .continuous
+                        )
+                    )
                     .padding(assetName == "platform-chiikawa-official" ? 2 : 7)
             } else {
                 Image(systemName: "storefront.fill").font(.title3).foregroundStyle(UsagiTheme.accentPink)
