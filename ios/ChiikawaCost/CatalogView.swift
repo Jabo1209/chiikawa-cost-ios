@@ -131,6 +131,7 @@ struct CatalogView: View {
             }
         }
             .tint(UsagiTheme.accentPink)
+            .preferredColorScheme(darkMode ? .dark : .light)
             .onChange(of: authStore.accessToken) { token in
                 guard let token else { return }
                 Task { await loadRemoteCollection() }
@@ -289,7 +290,6 @@ private struct WishListSheet: View {
         }
         .presentationDetents([.large])
         .tint(UsagiTheme.accentPink)
-        .preferredColorScheme(darkMode ? .dark : .light)
     }
 
     private func renderPreview() {
