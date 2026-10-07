@@ -37,9 +37,25 @@ struct PurchaseRecord: Identifiable, Codable, Equatable {
     }
 }
 
+struct DeletedPurchaseRecord: Identifiable, Codable, Equatable {
+    var record: PurchaseRecord
+    var deletedAt: Date
+
+    var id: UUID { record.id }
+
+    var expiresAt: Date {
+        Calendar.current.date(byAdding: .day, value: 30, to: deletedAt) ?? deletedAt.addingTimeInterval(30 * 24 * 60 * 60)
+    }
+
+    var daysRemaining: Int {
+        max(1, Calendar.current.dateComponents([.day], from: Date(), to: expiresAt).day.map { $0 + 1 } ?? 1)
+    }
+}
+
 @MainActor
 final class PurchaseStore: ObservableObject {
     @Published private(set) var records: [PurchaseRecord] = []
+    @Published private(set) var deletedRecords: [DeletedPurchaseRecord] = []
     @Published var lastError: String?
 
     private var dataURL: URL {
@@ -47,7 +63,16 @@ final class PurchaseStore: ObservableObject {
             .appendingPathComponent("purchases.json")
     }
 
-    init() { load() }
+    private var deletedDataURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("deleted-purchases.json")
+    }
+
+    init() {
+        load()
+        loadDeleted()
+        purgeExpiredDeletedRecords()
+    }
 
     func upsert(_ record: PurchaseRecord) {
         if let index = records.firstIndex(where: { $0.id == record.id }) {
@@ -60,7 +85,26 @@ final class PurchaseStore: ObservableObject {
 
     func delete(_ record: PurchaseRecord) {
         records.removeAll { $0.id == record.id }
+        deletedRecords.removeAll { $0.id == record.id }
+        deletedRecords.append(DeletedPurchaseRecord(record: record, deletedAt: Date()))
         persist()
+        persistDeleted()
+    }
+
+    func restore(_ deletedRecord: DeletedPurchaseRecord) {
+        deletedRecords.removeAll { $0.id == deletedRecord.id }
+        upsert(deletedRecord.record)
+        persistDeleted()
+    }
+
+    func restore(recordID: UUID) {
+        guard let deletedRecord = deletedRecords.first(where: { $0.id == recordID }) else { return }
+        restore(deletedRecord)
+    }
+
+    func permanentlyDelete(_ deletedRecord: DeletedPurchaseRecord) {
+        deletedRecords.removeAll { $0.id == deletedRecord.id }
+        persistDeleted()
     }
 
     func replace(with imported: [PurchaseRecord]) {
@@ -77,6 +121,22 @@ final class PurchaseStore: ObservableObject {
         }
     }
 
+    private func loadDeleted() {
+        do {
+            guard FileManager.default.fileExists(atPath: deletedDataURL.path) else { return }
+            deletedRecords = try JSONDecoder().decode([DeletedPurchaseRecord].self, from: Data(contentsOf: deletedDataURL))
+        } catch {
+            lastError = "讀取最近刪除資料失敗：\(error.localizedDescription)"
+        }
+    }
+
+    func purgeExpiredDeletedRecords() {
+        let now = Date()
+        let originalCount = deletedRecords.count
+        deletedRecords.removeAll { $0.expiresAt <= now }
+        if deletedRecords.count != originalCount { persistDeleted() }
+    }
+
     private func persist() {
         do {
             try FileManager.default.createDirectory(
@@ -88,6 +148,20 @@ final class PurchaseStore: ObservableObject {
             try encoder.encode(records).write(to: dataURL, options: .atomic)
         } catch {
             lastError = "儲存手機資料失敗：\(error.localizedDescription)"
+        }
+    }
+
+    private func persistDeleted() {
+        do {
+            try FileManager.default.createDirectory(
+                at: deletedDataURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(deletedRecords).write(to: deletedDataURL, options: .atomic)
+        } catch {
+            lastError = "儲存最近刪除資料失敗：\(error.localizedDescription)"
         }
     }
 }

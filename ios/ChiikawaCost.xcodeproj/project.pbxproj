@@ -21,6 +21,7 @@
 		A1000000000000000000000D /* CollectionSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* CollectionSync.swift */; };
 		A1000000000000000000000E /* UsagiInfoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* UsagiInfoViews.swift */; };
 		A1000000000000000000000F /* PassportEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* PassportEncoder.swift */; };
+		A10000000000000000000010 /* SummaryOverview.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* SummaryOverview.mp4 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +44,7 @@
 		A20000000000000000000017 /* CollectionSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionSync.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* UsagiInfoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsagiInfoViews.swift; sourceTree = "<group>"; };
 		A20000000000000000000019 /* PassportEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassportEncoder.swift; sourceTree = "<group>"; };
+		A20000000000000000000020 /* SummaryOverview.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = SummaryOverview.mp4; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -83,6 +85,7 @@
 				A20000000000000000000017 /* CollectionSync.swift */,
 				A20000000000000000000018 /* UsagiInfoViews.swift */,
 				A20000000000000000000019 /* PassportEncoder.swift */,
+				A20000000000000000000020 /* SummaryOverview.mp4 */,
 				A20000000000000000000003 /* Info.plist */,
 			);
 			path = ChiikawaCost;
@@ -140,7 +143,10 @@
 		A30000000000000000000003 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A10000000000000000000006 /* Assets.xcassets in Resources */);
+			files = (
+				A10000000000000000000006 /* Assets.xcassets in Resources */,
+				A10000000000000000000010 /* SummaryOverview.mp4 in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */

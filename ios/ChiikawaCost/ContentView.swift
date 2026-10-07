@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import AVFoundation
 
 struct ContentView: View {
     @EnvironmentObject private var store: PurchaseStore
@@ -12,9 +13,10 @@ struct ContentView: View {
     @State private var presentingNewRecord = false
     @State private var importing = false
     @State private var exporting = false
+    @State private var showingRecentlyDeleted = false
     @State private var exportDocument = ExcelFileDocument(data: Data())
     @State private var message: String?
-    @State private var deletedRecord: PurchaseRecord?
+    @State private var undoAction: UndoAction?
     @State private var errorMessage: String?
     @AppStorage("usagiDarkMode") private var darkMode = false
 
@@ -65,6 +67,12 @@ struct ContentView: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
                         }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            Button { updateStatus(record, to: "已收到") } label: { Label("已收到", systemImage: "checkmark.circle.fill") }
+                                .tint(.green)
+                            Button { updateStatus(record, to: "已購買") } label: { Label("已購買", systemImage: "cart.fill") }
+                                .tint(.orange)
+                        }
                         .contextMenu {
                             Button { editingRecord = record } label: { Label("編輯", systemImage: "pencil") }
                             Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
@@ -86,6 +94,10 @@ struct ContentView: View {
             )
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
+                    Button { showingRecentlyDeleted = true } label: {
+                        Image(systemName: "arrow.uturn.backward.circle")
+                    }
+                    .accessibilityLabel("最近刪除，可復原 \(store.deletedRecords.count) 筆")
                     Button { importing = true } label: {
                         Image(systemName: "square.and.arrow.down")
                     }
@@ -106,6 +118,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $presentingNewRecord) { RecordEditor(record: PurchaseRecord()) { save($0, isNew: true) } }
             .sheet(item: $editingRecord) { record in RecordEditor(record: record) { save($0, isNew: false) } }
+            .sheet(isPresented: $showingRecentlyDeleted) { RecentlyDeletedView() }
             .alert("發生錯誤", isPresented: Binding(get: { errorMessage != nil || store.lastError != nil }, set: { if !$0 { errorMessage = nil; store.lastError = nil } })) {
                 Button("好") { errorMessage = nil; store.lastError = nil }
             } message: { Text(errorMessage ?? store.lastError ?? "未知錯誤") }
@@ -116,7 +129,7 @@ struct ContentView: View {
             }
             .overlay(alignment: .bottom) {
                 if let message {
-                    ToastView(text: message, actionTitle: deletedRecord == nil ? nil : "復原", action: restoreDeleted)
+                    ToastView(text: message, actionTitle: undoAction == nil ? nil : "復原", action: performUndo)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -129,22 +142,44 @@ struct ContentView: View {
     }
 
     private func save(_ record: PurchaseRecord, isNew: Bool) {
-        deletedRecord = nil
+        undoAction = nil
         store.upsert(record)
         showMessage(isNew ? "已新增並儲存在手機" : "已更新並儲存在手機")
     }
 
     private func delete(_ record: PurchaseRecord) {
-        deletedRecord = record
+        undoAction = .restoreDeleted(record.id)
         store.delete(record)
-        showMessage("已刪除「\(record.product)」")
+        showMessage("已移到最近刪除（保留 30 天）")
     }
 
-    private func restoreDeleted() {
-        guard let record = deletedRecord else { return }
-        store.upsert(record)
-        deletedRecord = nil
-        showMessage("已復原「\(record.product)」")
+    private func updateStatus(_ record: PurchaseRecord, to status: String) {
+        undoAction = nil
+        guard record.status != status else {
+            showMessage("「\(record.product)」已經是\(status)")
+            return
+        }
+        var updated = record
+        let previousStatus = record.status
+        updated.status = status
+        undoAction = .restoreStatus(record.id, previousStatus)
+        store.upsert(updated)
+        showMessage("已將「\(record.product)」設為\(status)")
+    }
+
+    private func performUndo() {
+        guard let action = undoAction else { return }
+        undoAction = nil
+        switch action {
+        case .restoreDeleted(let id):
+            store.restore(recordID: id)
+            showMessage("已復原刪除的物品")
+        case .restoreStatus(let id, let status):
+            guard var record = store.records.first(where: { $0.id == id }) else { return }
+            record.status = status
+            store.upsert(record)
+            showMessage("已復原為\(status)")
+        }
     }
 
     private func resetFilters() {
@@ -180,10 +215,100 @@ struct ContentView: View {
             withAnimation {
                 if message == text {
                     message = nil
-                    deletedRecord = nil
+                    undoAction = nil
                 }
             }
         }
+    }
+}
+
+private enum UndoAction {
+    case restoreDeleted(UUID)
+    case restoreStatus(UUID, String)
+}
+
+private struct RecentlyDeletedView: View {
+    @EnvironmentObject private var store: PurchaseStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var permanentlyDeleting: DeletedPurchaseRecord?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if store.deletedRecords.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "arrow.uturn.backward.circle")
+                            .font(.system(size: 42))
+                            .foregroundStyle(.secondary)
+                        Text("沒有可復原的物品")
+                            .font(.headline)
+                        Text("刪除的物品會在這裡保留 30 天。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                } else {
+                    List {
+                        Section {
+                            ForEach(store.deletedRecords.sorted { $0.deletedAt > $1.deletedAt }) { deleted in
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(deleted.record.product.isEmpty ? "未命名物品" : deleted.record.product)
+                                                .font(.headline)
+                                            Text("\(deleted.record.platform) · \(deleted.record.total.currency)")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                            Text("剩下 \(deleted.daysRemaining) 天後永久刪除")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Button("復原") { store.restore(deleted) }
+                                            .buttonStyle(.borderedProminent)
+                                            .controlSize(.small)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button(role: .destructive) { permanentlyDeleting = deleted } label: {
+                                        Label("永久刪除", systemImage: "trash.slash")
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text("刪除的物品會保留 30 天，之後自動永久刪除")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("最近刪除")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .confirmationDialog(
+                "永久刪除這個物品？",
+                isPresented: Binding(
+                    get: { permanentlyDeleting != nil },
+                    set: { if !$0 { permanentlyDeleting = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("永久刪除", role: .destructive) {
+                    if let permanentlyDeleting { store.permanentlyDelete(permanentlyDeleting) }
+                    permanentlyDeleting = nil
+                }
+                Button("取消", role: .cancel) { permanentlyDeleting = nil }
+            } message: {
+                Text("永久刪除後無法復原。")
+            }
+            .onAppear { store.purgeExpiredDeletedRecords() }
+        }
+        .tint(UsagiTheme.accentPink)
     }
 }
 
@@ -193,6 +318,14 @@ private enum SortOption: String, CaseIterable, Identifiable {
     case arrivalMonthDescending = "到貨月：大到小"
     case arrivalMonthAscending = "到貨月：小到大"
     var id: String { rawValue }
+    var compactTitle: String {
+        switch self {
+        case .orderDateDescending: return "新到舊"
+        case .orderDateAscending: return "舊到新"
+        case .arrivalMonthDescending: return "到貨月 ↓"
+        case .arrivalMonthAscending: return "到貨月 ↑"
+        }
+    }
 }
 
 private struct SummaryPanel: View {
@@ -212,14 +345,27 @@ private struct SummaryPanel: View {
                     .foregroundStyle(.white.opacity(0.72))
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Label("總金額", systemImage: "dollarsign.circle")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.76))
-                Text(total.currency)
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("總金額", systemImage: "dollarsign.circle")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.76))
+                    Text(total.currency)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .minimumScaleFactor(0.58)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                LoopingSummaryVideo()
+                    .frame(width: 116, height: 65)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(.white.opacity(0.3), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+                    .accessibilityHidden(true)
             }
 
             HStack(spacing: 10) {
@@ -242,6 +388,62 @@ private struct SummaryPanel: View {
         .padding(18)
         .background(LinearGradient(colors: [UsagiTheme.accentPink, Color(hex: 0xCFAE9E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: UsagiTheme.accentPink.opacity(0.18), radius: 16, y: 8)
+    }
+}
+
+private struct LoopingSummaryVideo: UIViewRepresentable {
+    func makeUIView(context: Context) -> LoopingVideoUIView {
+        LoopingVideoUIView()
+    }
+
+    func updateUIView(_ uiView: LoopingVideoUIView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: LoopingVideoUIView, coordinator: ()) {
+        uiView.pause()
+    }
+}
+
+private final class LoopingVideoUIView: UIView {
+    private var queuePlayer: AVQueuePlayer?
+    private var playerLooper: AVPlayerLooper?
+
+    private var playerLayer: AVPlayerLayer {
+        layer as! AVPlayerLayer
+    }
+
+    override class var layerClass: AnyClass {
+        AVPlayerLayer.self
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor.white.withAlphaComponent(0.12)
+        playerLayer.videoGravity = .resizeAspectFill
+
+        guard let url = Bundle.main.url(forResource: "SummaryOverview", withExtension: "mp4") else { return }
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        queuePlayer = player
+        playerLooper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        playerLayer.player = player
+        if !UIAccessibility.isReduceMotionEnabled { player.play() }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil || UIAccessibility.isReduceMotionEnabled {
+            queuePlayer?.pause()
+        } else {
+            queuePlayer?.play()
+        }
+    }
+
+    func pause() {
+        queuePlayer?.pause()
     }
 }
 
@@ -291,22 +493,24 @@ private struct FilterBar: View {
                         .font(.caption.weight(.semibold))
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    FilterMenu(title: status == "全部" ? "全部狀態" : status, icon: "shippingbox", values: ["全部","未購買","已購買","已收到"], selection: $status)
-                    FilterMenu(title: payment == "全部" ? "全部付款" : payment, icon: "creditcard", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
-                    Menu {
-                        ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } }
-                    } label: {
-                        Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(UsagiTheme.surface, in: Capsule())
-                    }
+            HStack(spacing: 6) {
+                FilterMenu(title: status == "全部" ? "全部狀態" : status, icon: "shippingbox", values: ["全部","未購買","已購買","已收到"], selection: $status)
+                FilterMenu(title: payment == "全部" ? "全部付款" : payment, icon: "creditcard", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
+                Menu {
+                    ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } }
+                } label: {
+                    Label(sort.compactTitle, systemImage: "arrow.up.arrow.down")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 8)
+                        .background(UsagiTheme.surface, in: Capsule())
                 }
-                .padding(.vertical, 1)
+                .buttonStyle(.plain)
             }
+            .padding(.vertical, 1)
         }
     }
 }
@@ -315,7 +519,18 @@ private struct FilterMenu: View {
     let title: String; let icon: String; let values: [String]; @Binding var selection: String
     var body: some View {
         Menu { ForEach(values, id: \.self) { value in Button { selection = value } label: { if value == selection { Label(value, systemImage: "checkmark") } else { Text(value) } } } }
-        label: { Label(title, systemImage: icon).font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 9).background(UsagiTheme.surface, in: Capsule()) }
+        label: {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 8)
+                .background(UsagiTheme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -348,7 +563,7 @@ private struct RecordRow: View {
                 .stroke(Color.primary.opacity(0.045), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint("點兩下編輯，向左滑動可刪除")
+        .accessibilityHint("點兩下編輯，向右滑動可改為已購買或已收到，向左滑動可刪除")
     }
 }
 
