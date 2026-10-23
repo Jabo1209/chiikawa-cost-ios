@@ -394,6 +394,8 @@ private struct SummaryPanel: View {
 private struct MonthKey: Hashable {
     let year: Int
     let month: Int
+
+    var title: String { "\(year) 年 \(month) 月" }
 }
 
 private struct MonthlySpending: Identifiable {
@@ -404,7 +406,7 @@ private struct MonthlySpending: Identifiable {
     let count: Int
 
     var id: String { "\(key.year)-\(key.month)" }
-    var title: String { "\(key.year) 年 \(key.month) 月" }
+    var title: String { key.title }
     var amount: Double { cardAmount + transferAmount + cashOnDeliveryAmount }
 }
 
@@ -413,6 +415,59 @@ private struct MonthlySpendingAccumulator {
     var transferAmount = 0.0
     var cashOnDeliveryAmount = 0.0
     var recordIDs: Set<UUID> = []
+}
+
+private struct MonthlyPurchaseContribution: Identifiable {
+    let record: PurchaseRecord
+    let cardAmount: Double
+    let transferAmount: Double
+    let cashOnDeliveryAmount: Double
+
+    var id: UUID { record.id }
+    var amount: Double { cardAmount + transferAmount + cashOnDeliveryAmount }
+}
+
+private func contribution(for record: PurchaseRecord, in key: MonthKey) -> MonthlyPurchaseContribution? {
+    guard record.status != "未購買" else { return nil }
+    let components = Calendar.current.dateComponents([.year, .month], from: record.orderDate)
+    guard let orderYear = components.year, let orderMonth = components.month else { return nil }
+    let orderKey = MonthKey(year: orderYear, month: orderMonth)
+    let arrivalKey = MonthKey(
+        year: orderYear + (record.arrivalMonth < orderMonth ? 1 : 0),
+        month: record.arrivalMonth
+    )
+
+    var cardAmount = 0.0
+    var transferAmount = 0.0
+    var cashOnDeliveryAmount = 0.0
+    var belongsToMonth = false
+    switch record.payment {
+    case "刷卡" where orderKey == key:
+        cardAmount = record.cardTotal
+        belongsToMonth = true
+    case "到付" where arrivalKey == key:
+        cashOnDeliveryAmount = record.productPrice + record.shipping
+        belongsToMonth = true
+    case "匯款+到付":
+        if orderKey == key {
+            transferAmount = record.transferred
+            belongsToMonth = true
+        }
+        if arrivalKey == key {
+            cashOnDeliveryAmount = record.codAmount + record.shipping
+            belongsToMonth = true
+        }
+    default:
+        break
+    }
+
+    guard belongsToMonth else { return nil }
+    return MonthlyPurchaseContribution(
+        record: record,
+        cardAmount: cardAmount,
+        transferAmount: transferAmount,
+        cashOnDeliveryAmount: cashOnDeliveryAmount
+    )
 }
 
 struct MonthlySpendingView: View {
@@ -525,11 +580,12 @@ struct MonthlySpendingView: View {
                                 .font(.headline)
                                 .padding(.horizontal, 4)
 
-                            GlassEffectContainer(spacing: 14) {
-                                LazyVStack(spacing: 14) {
-                                    ForEach(months) { month in
+                            VStack(spacing: 14) {
+                                ForEach(months) { month in
+                                    NavigationLink(value: month.key) {
                                         MonthlySpendingCard(month: month, maximum: maximum)
                                     }
+                                    .buttonStyle(.plain)
                                 }
                             }
 
@@ -547,6 +603,9 @@ struct MonthlySpendingView: View {
             }
             .navigationTitle("每月花費")
             .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(for: MonthKey.self) { key in
+                MonthlySpendingDetailView(key: key)
+            }
         }
         .tint(UsagiTheme.accentPink)
     }
@@ -568,6 +627,9 @@ private struct MonthlySpendingCard: View {
                 Spacer()
                 Text(month.amount.currency)
                     .font(.headline.monospacedDigit())
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.tertiary)
             }
             VStack(spacing: 6) {
                 SpendingComponentRow(title: "刷卡", amount: month.cardAmount, icon: "creditcard.fill")
@@ -587,6 +649,99 @@ private struct MonthlySpendingCard: View {
             }
             .frame(height: 8)
             .accessibilityHidden(true)
+        }
+        .padding(17)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MonthlySpendingDetailView: View {
+    @EnvironmentObject private var store: PurchaseStore
+    let key: MonthKey
+
+    private var contributions: [MonthlyPurchaseContribution] {
+        store.records
+            .compactMap { contribution(for: $0, in: key) }
+            .sorted { $0.record.orderDate > $1.record.orderDate }
+    }
+
+    private var total: Double { contributions.reduce(0) { $0 + $1.amount } }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [UsagiTheme.background, UsagiTheme.accentPink.opacity(0.12), UsagiTheme.background],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("本月合計")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Text(total.currency)
+                                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                                .monospacedDigit()
+                        }
+                        Spacer()
+                        Text("\(contributions.count) 項商品")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(UsagiTheme.accentPink)
+                    }
+                    .padding(20)
+                    .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 24))
+
+                    ForEach(contributions) { contribution in
+                        MonthlyPurchaseRow(contribution: contribution)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 28)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .navigationTitle(key.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct MonthlyPurchaseRow: View {
+    let contribution: MonthlyPurchaseContribution
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(contribution.record.product.isEmpty ? "未命名物品" : contribution.record.product)
+                        .font(.headline)
+                    Text("\(contribution.record.platform) · \(contribution.record.payment)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Text(contribution.amount.currency)
+                    .font(.headline.monospacedDigit())
+            }
+
+            if contribution.cardAmount != 0 {
+                SpendingComponentRow(title: "刷卡", amount: contribution.cardAmount, icon: "creditcard.fill")
+            }
+            if contribution.transferAmount != 0 {
+                SpendingComponentRow(title: "匯款", amount: contribution.transferAmount, icon: "banknote.fill")
+            }
+            if contribution.cashOnDeliveryAmount != 0 {
+                SpendingComponentRow(title: "到付＋運費", amount: contribution.cashOnDeliveryAmount, icon: "shippingbox.fill")
+            }
+
+            Label(contribution.record.orderDate.formatted(date: .numeric, time: .omitted), systemImage: "calendar")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(17)
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
