@@ -391,6 +391,223 @@ private struct SummaryPanel: View {
     }
 }
 
+private struct MonthKey: Hashable {
+    let year: Int
+    let month: Int
+}
+
+private struct MonthlySpending: Identifiable {
+    let key: MonthKey
+    let cardAmount: Double
+    let transferAmount: Double
+    let cashOnDeliveryAmount: Double
+    let count: Int
+
+    var id: String { "\(key.year)-\(key.month)" }
+    var title: String { "\(key.year) 年 \(key.month) 月" }
+    var amount: Double { cardAmount + transferAmount + cashOnDeliveryAmount }
+}
+
+private struct MonthlySpendingAccumulator {
+    var cardAmount = 0.0
+    var transferAmount = 0.0
+    var cashOnDeliveryAmount = 0.0
+    var recordIDs: Set<UUID> = []
+}
+
+struct MonthlySpendingView: View {
+    @EnvironmentObject private var store: PurchaseStore
+
+    private var months: [MonthlySpending] {
+        let calendar = Calendar.current
+        var totals: [MonthKey: MonthlySpendingAccumulator] = [:]
+
+        for record in store.records where record.status != "未購買" {
+            let orderComponents = calendar.dateComponents([.year, .month], from: record.orderDate)
+            guard let orderYear = orderComponents.year, let orderMonth = orderComponents.month else { continue }
+            let orderKey = MonthKey(year: orderYear, month: orderMonth)
+            let arrivalKey = MonthKey(
+                year: orderYear + (record.arrivalMonth < orderMonth ? 1 : 0),
+                month: record.arrivalMonth
+            )
+
+            switch record.payment {
+            case "刷卡":
+                var monthly = totals[orderKey, default: MonthlySpendingAccumulator()]
+                monthly.cardAmount += record.cardTotal
+                monthly.recordIDs.insert(record.id)
+                totals[orderKey] = monthly
+            case "到付":
+                var monthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
+                monthly.cashOnDeliveryAmount += record.productPrice + record.shipping
+                monthly.recordIDs.insert(record.id)
+                totals[arrivalKey] = monthly
+            case "匯款+到付":
+                var orderMonthly = totals[orderKey, default: MonthlySpendingAccumulator()]
+                orderMonthly.transferAmount += record.transferred
+                orderMonthly.recordIDs.insert(record.id)
+                totals[orderKey] = orderMonthly
+
+                var arrivalMonthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
+                arrivalMonthly.cashOnDeliveryAmount += record.codAmount + record.shipping
+                arrivalMonthly.recordIDs.insert(record.id)
+                totals[arrivalKey] = arrivalMonthly
+            default:
+                continue
+            }
+        }
+
+        return totals.map { key, total in
+            MonthlySpending(
+                key: key,
+                cardAmount: total.cardAmount,
+                transferAmount: total.transferAmount,
+                cashOnDeliveryAmount: total.cashOnDeliveryAmount,
+                count: total.recordIDs.count
+            )
+        }
+        .sorted { lhs, rhs in
+            lhs.key.year == rhs.key.year ? lhs.key.month > rhs.key.month : lhs.key.year > rhs.key.year
+        }
+    }
+
+    private var average: Double {
+        guard !months.isEmpty else { return 0 }
+        return months.reduce(0) { $0 + $1.amount } / Double(months.count)
+    }
+
+    private var maximum: Double { max(months.map(\.amount).max() ?? 0, 1) }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [UsagiTheme.background, UsagiTheme.accentPink.opacity(0.12), UsagiTheme.background],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                if months.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "chart.bar")
+                            .font(.system(size: 42))
+                            .foregroundStyle(UsagiTheme.accentPink)
+                        Text("還沒有花費紀錄").font(.headline)
+                        Text("將物品設為已購買或已收到後，這裡會自動加總。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(28)
+                    .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 26))
+                    .padding()
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label("每月平均", systemImage: "equal.circle")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    Text(average.currency)
+                                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                                        .monospacedDigit()
+                                }
+                                Spacer()
+                                Image(systemName: "sparkles")
+                                    .font(.title)
+                                    .foregroundStyle(UsagiTheme.accentPink)
+                            }
+                            .padding(20)
+                            .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 24))
+
+                            Text("每月明細")
+                                .font(.headline)
+                                .padding(.horizontal, 4)
+
+                            GlassEffectContainer(spacing: 14) {
+                                LazyVStack(spacing: 14) {
+                                    ForEach(months) { month in
+                                        MonthlySpendingCard(month: month, maximum: maximum)
+                                    }
+                                }
+                            }
+
+                            Text("刷卡與匯款依下單月份計算；到付與運費依預計到貨月計算。未購買的項目不列入花費。")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .padding(.bottom, 28)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            }
+            .navigationTitle("每月花費")
+            .navigationBarTitleDisplayMode(.large)
+        }
+        .tint(UsagiTheme.accentPink)
+    }
+}
+
+private struct MonthlySpendingCard: View {
+    let month: MonthlySpending
+    let maximum: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(month.title).font(.headline)
+                    Text("\(month.count) 筆紀錄")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(month.amount.currency)
+                    .font(.headline.monospacedDigit())
+            }
+            VStack(spacing: 6) {
+                SpendingComponentRow(title: "刷卡", amount: month.cardAmount, icon: "creditcard.fill")
+                SpendingComponentRow(title: "匯款", amount: month.transferAmount, icon: "banknote.fill")
+                SpendingComponentRow(title: "到付＋運費", amount: month.cashOnDeliveryAmount, icon: "shippingbox.fill")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(.primary.opacity(0.08))
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(UsagiTheme.accentPink.gradient)
+                            .frame(width: proxy.size.width * month.amount / maximum)
+                    }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+        }
+        .padding(17)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct SpendingComponentRow: View {
+    let title: String
+    let amount: Double
+    let icon: String
+
+    var body: some View {
+        HStack {
+            Label(title, systemImage: icon)
+            Spacer()
+            Text(amount.currency).monospacedDigit()
+        }
+    }
+}
+
 private struct LoopingSummaryVideo: UIViewRepresentable {
     func makeUIView(context: Context) -> LoopingVideoUIView {
         LoopingVideoUIView()
