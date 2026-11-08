@@ -1,5 +1,4 @@
 import SwiftUI
-import PulsoIcon
 
 struct PulsoGlyph: View {
     let key: String

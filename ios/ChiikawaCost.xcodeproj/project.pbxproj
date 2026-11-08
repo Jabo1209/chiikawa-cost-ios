@@ -23,8 +23,12 @@
 		A1000000000000000000000F /* PassportEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* PassportEncoder.swift */; };
 		A10000000000000000000010 /* SummaryOverview.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* SummaryOverview.mp4 */; };
 		A10000000000000000000011 /* PulsoIconSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* PulsoIconSupport.swift */; };
-		A10000000000000000000012 /* PulsoIcon in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000002 /* PulsoIcon */; };
+		A10000000000000000000012 /* SVGPath in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000002 /* SVGPath */; };
 		A10000000000000000000013 /* PulsoIcon-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* PulsoIcon-LICENSE.txt */; };
+		A10000000000000000000014 /* PulsoIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* PulsoIcon.swift */; };
+		A10000000000000000000015 /* PulsoIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* PulsoIconView.swift */; };
+		A10000000000000000000016 /* PulsoRecipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* PulsoRecipe.swift */; };
+		A10000000000000000000017 /* PulsoSelectedIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000026 /* PulsoSelectedIcons.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -50,6 +54,10 @@
 		A20000000000000000000020 /* SummaryOverview.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = SummaryOverview.mp4; sourceTree = "<group>"; };
 		A20000000000000000000021 /* PulsoIconSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsoIconSupport.swift; sourceTree = "<group>"; };
 		A20000000000000000000022 /* PulsoIcon-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "PulsoIcon-LICENSE.txt"; sourceTree = "<group>"; };
+		A20000000000000000000023 /* PulsoIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsoIcon.swift; sourceTree = "<group>"; };
+		A20000000000000000000024 /* PulsoIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsoIconView.swift; sourceTree = "<group>"; };
+		A20000000000000000000025 /* PulsoRecipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsoRecipe.swift; sourceTree = "<group>"; };
+		A20000000000000000000026 /* PulsoSelectedIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsoSelectedIcons.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,7 +65,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000012 /* PulsoIcon in Frameworks */,
+				A10000000000000000000012 /* SVGPath in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -95,6 +103,10 @@
 				A20000000000000000000020 /* SummaryOverview.mp4 */,
 				A20000000000000000000021 /* PulsoIconSupport.swift */,
 				A20000000000000000000022 /* PulsoIcon-LICENSE.txt */,
+				A20000000000000000000023 /* PulsoIcon.swift */,
+				A20000000000000000000024 /* PulsoIconView.swift */,
+				A20000000000000000000025 /* PulsoRecipe.swift */,
+				A20000000000000000000026 /* PulsoSelectedIcons.swift */,
 				A20000000000000000000003 /* Info.plist */,
 			);
 			path = ChiikawaCost;
@@ -121,7 +133,7 @@
 			dependencies = ();
 			name = ChiikawaCost;
 			packageProductDependencies = (
-				A90000000000000000000002 /* PulsoIcon */,
+				A90000000000000000000002 /* SVGPath */,
 			);
 			productName = ChiikawaCost;
 			productReference = A20000000000000000000005 /* ChiikawaCost.app */;
@@ -145,7 +157,7 @@
 			knownRegions = (en, Base, "zh-Hant");
 			mainGroup = A40000000000000000000001;
 			packageReferences = (
-				A90000000000000000000001 /* XCRemoteSwiftPackageReference "PulsoIcon" */,
+				A90000000000000000000001 /* XCRemoteSwiftPackageReference "SVGPath" */,
 			);
 			productRefGroup = A40000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -187,6 +199,10 @@
 				A1000000000000000000000E /* UsagiInfoViews.swift in Sources */,
 				A1000000000000000000000F /* PassportEncoder.swift in Sources */,
 				A10000000000000000000011 /* PulsoIconSupport.swift in Sources */,
+				A10000000000000000000014 /* PulsoIcon.swift in Sources */,
+				A10000000000000000000015 /* PulsoIconView.swift in Sources */,
+				A10000000000000000000016 /* PulsoRecipe.swift in Sources */,
+				A10000000000000000000017 /* PulsoSelectedIcons.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -233,21 +249,21 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		A90000000000000000000001 /* XCRemoteSwiftPackageReference "PulsoIcon" */ = {
+		A90000000000000000000001 /* XCRemoteSwiftPackageReference "SVGPath" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/CityPulso/PulsoIcon.git";
+			repositoryURL = "https://github.com/nicklockwood/SVGPath.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 6.1.0;
+				minimumVersion = 1.3.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A90000000000000000000002 /* PulsoIcon */ = {
+		A90000000000000000000002 /* SVGPath */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A90000000000000000000001 /* XCRemoteSwiftPackageReference "PulsoIcon" */;
-			productName = PulsoIcon;
+			package = A90000000000000000000001 /* XCRemoteSwiftPackageReference "SVGPath" */;
+			productName = SVGPath;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
