@@ -358,7 +358,7 @@ extension PulsoIcon {
         .path("M6.707 5.293l5.293 5.292l5.293 -5.292a1 1 0 0 1 1.414 1.414l-5.292 5.293l5.292 5.293a1 1 0 0 1 -1.414 1.414l-5.293 -5.292l-5.293 5.292a1 1 0 1 1 -1.414 -1.414l5.292 -5.293l-5.292 -5.293a1 1 0 0 1 1.414 -1.414", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), stroke: false),
     ])
 
-+    public static let sun = PulsoIcon("Sun", "sun", nodes: [
+    public static let sun = PulsoIcon("Sun", "sun", nodes: [
         .circle(12, 12, 4, motion: IconMotion(.pulse, a: 0.1, ox: 12, oy: 12)),
         .path("M12 2v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
         .path("M12 20v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
