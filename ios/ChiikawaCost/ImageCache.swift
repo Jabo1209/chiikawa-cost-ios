@@ -74,7 +74,7 @@ struct CachedCatalogImage: View {
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
             } else {
-                Image(systemName: "photo").font(.title2).foregroundColor(UsagiTheme.mutedText)
+                PulsoGlyph("image", size: 24).foregroundColor(UsagiTheme.mutedText)
             }
         }
         .task(id: path) {

@@ -65,17 +65,17 @@ struct ContentView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { editingRecord = record }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
+                            Button(role: .destructive) { delete(record) } label: { PulsoLabel(title: "刪除", iconKey: "trash") }
                         }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button { updateStatus(record, to: "已收到") } label: { Label("已收到", systemImage: "checkmark.circle.fill") }
+                            Button { updateStatus(record, to: "已收到") } label: { PulsoLabel(title: "已收到", iconKey: "circle-check-big", solid: true) }
                                 .tint(.green)
-                            Button { updateStatus(record, to: "已購買") } label: { Label("已購買", systemImage: "cart.fill") }
+                            Button { updateStatus(record, to: "已購買") } label: { PulsoLabel(title: "已購買", iconKey: "shopping-cart", solid: true) }
                                 .tint(.orange)
                         }
                         .contextMenu {
-                            Button { editingRecord = record } label: { Label("編輯", systemImage: "pencil") }
-                            Button(role: .destructive) { delete(record) } label: { Label("刪除", systemImage: "trash") }
+                            Button { editingRecord = record } label: { PulsoLabel(title: "編輯", iconKey: "pencil") }
+                            Button(role: .destructive) { delete(record) } label: { PulsoLabel(title: "刪除", iconKey: "trash") }
                         }
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -95,23 +95,23 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button { showingRecentlyDeleted = true } label: {
-                        Image(systemName: "arrow.uturn.backward.circle")
+                        PulsoGlyph("undo-2", size: 21)
                     }
                     .accessibilityLabel("最近刪除，可復原 \(store.deletedRecords.count) 筆")
                     Button { importing = true } label: {
-                        Image(systemName: "square.and.arrow.down")
+                        PulsoGlyph("download", size: 21)
                     }
                     .accessibilityLabel("匯入 Excel")
                     Button { prepareExport() } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        PulsoGlyph("upload", size: 21)
                     }
                     .accessibilityLabel("匯出 Excel")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { presentingNewRecord = true } label: { Image(systemName: "plus").fontWeight(.semibold) }
+                    Button { presentingNewRecord = true } label: { PulsoGlyph("plus", size: 21) }
                         .accessibilityLabel("新增紀錄")
                     Button { darkMode.toggle() } label: {
-                        Image(systemName: darkMode ? "sun.max" : "moon")
+                        PulsoGlyph(darkMode ? "sun" : "moon", size: 21)
                     }
                     .accessibilityLabel(darkMode ? "切換淺色模式" : "切換深色模式")
                 }
@@ -237,8 +237,7 @@ private struct RecentlyDeletedView: View {
             Group {
                 if store.deletedRecords.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "arrow.uturn.backward.circle")
-                            .font(.system(size: 42))
+                        PulsoGlyph("undo-2", size: 42)
                             .foregroundStyle(.secondary)
                         Text("沒有可復原的物品")
                             .font(.headline)
@@ -273,7 +272,7 @@ private struct RecentlyDeletedView: View {
                                 .padding(.vertical, 4)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { permanentlyDeleting = deleted } label: {
-                                        Label("永久刪除", systemImage: "trash.slash")
+                                        PulsoLabel(title: "永久刪除", iconKey: "trash")
                                     }
                                 }
                             }
@@ -347,7 +346,7 @@ private struct SummaryPanel: View {
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("總金額", systemImage: "dollarsign.circle")
+                    PulsoLabel(title: "總金額", iconKey: "circle-dollar-sign")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.76))
                     Text(total.currency)
@@ -376,12 +375,12 @@ private struct SummaryPanel: View {
                     MetricTile(
                         title: selectedMonth.map { "\($0) 月未付款" } ?? "全部未付款",
                         value: unpaid.currency,
-                        icon: "clock",
+                        iconKey: "clock",
                         showsMenuIndicator: true
                     )
                 }
                 .buttonStyle(.plain)
-                MetricTile(title: "待收貨", value: "\(waiting) 筆", icon: "shippingbox")
+                MetricTile(title: "待收貨", value: "\(waiting) 筆", iconKey: "package")
             }
         }
         .foregroundStyle(.white)
@@ -545,8 +544,7 @@ struct MonthlySpendingView: View {
 
                 if months.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "chart.bar")
-                            .font(.system(size: 42))
+                        PulsoGlyph("chart-bar", size: 42)
                             .foregroundStyle(UsagiTheme.accentPink)
                         Text("還沒有花費紀錄").font(.headline)
                         Text("將物品設為已購買或已收到後，這裡會自動加總。")
@@ -561,7 +559,7 @@ struct MonthlySpendingView: View {
                         VStack(alignment: .leading, spacing: 18) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Label("每月平均", systemImage: "equal.circle")
+                                    PulsoLabel(title: "每月平均", iconKey: "circle-equal")
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                     Text(average.currency)
@@ -569,8 +567,7 @@ struct MonthlySpendingView: View {
                                         .monospacedDigit()
                                 }
                                 Spacer()
-                                Image(systemName: "sparkles")
-                                    .font(.title)
+                                PulsoGlyph("sparkles", size: 28)
                                     .foregroundStyle(UsagiTheme.accentPink)
                             }
                             .padding(20)
@@ -627,14 +624,13 @@ private struct MonthlySpendingCard: View {
                 Spacer()
                 Text(month.amount.currency)
                     .font(.headline.monospacedDigit())
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
+                PulsoGlyph("chevron-right", size: 13)
                     .foregroundStyle(.tertiary)
             }
             VStack(spacing: 6) {
-                SpendingComponentRow(title: "刷卡", amount: month.cardAmount, icon: "creditcard.fill")
-                SpendingComponentRow(title: "匯款", amount: month.transferAmount, icon: "banknote.fill")
-                SpendingComponentRow(title: "到付＋運費", amount: month.cashOnDeliveryAmount, icon: "shippingbox.fill")
+                SpendingComponentRow(title: "刷卡", amount: month.cardAmount, iconKey: "credit-card")
+                SpendingComponentRow(title: "匯款", amount: month.transferAmount, iconKey: "banknote")
+                SpendingComponentRow(title: "到付＋運費", amount: month.cashOnDeliveryAmount, iconKey: "package")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -730,16 +726,16 @@ private struct MonthlyPurchaseRow: View {
             }
 
             if contribution.cardAmount != 0 {
-                SpendingComponentRow(title: "刷卡", amount: contribution.cardAmount, icon: "creditcard.fill")
+                SpendingComponentRow(title: "刷卡", amount: contribution.cardAmount, iconKey: "credit-card")
             }
             if contribution.transferAmount != 0 {
-                SpendingComponentRow(title: "匯款", amount: contribution.transferAmount, icon: "banknote.fill")
+                SpendingComponentRow(title: "匯款", amount: contribution.transferAmount, iconKey: "banknote")
             }
             if contribution.cashOnDeliveryAmount != 0 {
-                SpendingComponentRow(title: "到付＋運費", amount: contribution.cashOnDeliveryAmount, icon: "shippingbox.fill")
+                SpendingComponentRow(title: "到付＋運費", amount: contribution.cashOnDeliveryAmount, iconKey: "package")
             }
 
-            Label(contribution.record.orderDate.formatted(date: .numeric, time: .omitted), systemImage: "calendar")
+            PulsoLabel(title: contribution.record.orderDate.formatted(date: .numeric, time: .omitted), iconKey: "calendar")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -752,11 +748,11 @@ private struct MonthlyPurchaseRow: View {
 private struct SpendingComponentRow: View {
     let title: String
     let amount: Double
-    let icon: String
+    let iconKey: String
 
     var body: some View {
         HStack {
-            Label(title, systemImage: icon)
+            PulsoLabel(title: title, iconKey: iconKey)
             Spacer()
             Text(amount.currency).monospacedDigit()
         }
@@ -822,14 +818,14 @@ private final class LoopingVideoUIView: UIView {
 private struct MetricTile: View {
     let title: String
     let value: String
-    let icon: String
+    let iconKey: String
     var showsMenuIndicator = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
-                Label(title, systemImage: icon)
-                if showsMenuIndicator { Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)) }
+                PulsoLabel(title: title, iconKey: iconKey, iconSize: 14)
+                if showsMenuIndicator { PulsoGlyph("chevron-down", size: 8) }
             }
             .font(.caption2)
             .foregroundStyle(.white.opacity(0.75))
@@ -866,12 +862,12 @@ private struct FilterBar: View {
                 }
             }
             HStack(spacing: 6) {
-                FilterMenu(title: status == "全部" ? "全部狀態" : status, icon: "shippingbox", values: ["全部","未購買","已購買","已收到"], selection: $status)
-                FilterMenu(title: payment == "全部" ? "全部付款" : payment, icon: "creditcard", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
+                FilterMenu(title: status == "全部" ? "全部狀態" : status, iconKey: "package", values: ["全部","未購買","已購買","已收到"], selection: $status)
+                FilterMenu(title: payment == "全部" ? "全部付款" : payment, iconKey: "credit-card", values: ["全部","刷卡","到付","匯款+到付"], selection: $payment)
                 Menu {
-                    ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } }
+                    ForEach(SortOption.allCases) { option in Button { sort = option } label: { if option == sort { PulsoLabel(title: option.rawValue, iconKey: "check") } else { Text(option.rawValue) } } }
                 } label: {
-                    Label(sort.compactTitle, systemImage: "arrow.up.arrow.down")
+                    PulsoLabel(title: sort.compactTitle, iconKey: "arrow-up-down", iconSize: 14)
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -888,11 +884,11 @@ private struct FilterBar: View {
 }
 
 private struct FilterMenu: View {
-    let title: String; let icon: String; let values: [String]; @Binding var selection: String
+    let title: String; let iconKey: String; let values: [String]; @Binding var selection: String
     var body: some View {
-        Menu { ForEach(values, id: \.self) { value in Button { selection = value } label: { if value == selection { Label(value, systemImage: "checkmark") } else { Text(value) } } } }
+        Menu { ForEach(values, id: \.self) { value in Button { selection = value } label: { if value == selection { PulsoLabel(title: value, iconKey: "check") } else { Text(value) } } } }
         label: {
-            Label(title, systemImage: icon)
+            PulsoLabel(title: title, iconKey: iconKey, iconSize: 14)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -922,8 +918,8 @@ private struct RecordRow: View {
             }
             HStack(spacing: 8) {
                 Text(record.status).font(.caption.weight(.semibold)).foregroundStyle(badgeColor).padding(.horizontal, 9).padding(.vertical, 5).background(badgeColor.opacity(0.11), in: Capsule())
-                Label(record.orderDate.formatted(date: .numeric, time: .omitted), systemImage: "calendar").font(.caption).foregroundStyle(.secondary)
-                Label("\(record.arrivalMonth) 月", systemImage: "shippingbox").font(.caption).foregroundStyle(.secondary)
+                PulsoLabel(title: record.orderDate.formatted(date: .numeric, time: .omitted), iconKey: "calendar", iconSize: 13).font(.caption).foregroundStyle(.secondary)
+                PulsoLabel(title: "\(record.arrivalMonth) 月", iconKey: "package", iconSize: 13).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text("×\(record.quantity)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
@@ -956,7 +952,7 @@ private struct PlatformIcon: View {
         ZStack {
             RoundedRectangle(cornerRadius: 13).fill(received ? Color.green.opacity(0.12) : UsagiTheme.surfaceSoft)
             if received {
-                Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(.green)
+                PulsoGlyph("circle-check-big", size: 24, solid: true).foregroundStyle(.green)
             } else if let assetName {
                 Image(assetName)
                     .resizable()
@@ -969,7 +965,7 @@ private struct PlatformIcon: View {
                     )
                     .padding(assetName == "platform-chiikawa-official" ? 2 : 7)
             } else {
-                Image(systemName: "storefront.fill").font(.title3).foregroundStyle(UsagiTheme.accentPink)
+                PulsoGlyph("store", size: 22, solid: true).foregroundStyle(UsagiTheme.accentPink)
             }
         }.frame(width: 46, height: 46)
     }
@@ -979,7 +975,7 @@ private struct EmptyRecordsView: View {
     let hasRecords: Bool; let add: () -> Void
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: hasRecords ? "line.3.horizontal.decrease.circle" : "bag.badge.plus").font(.system(size: 42)).foregroundStyle(UsagiTheme.accentPink)
+            PulsoGlyph(hasRecords ? "list-filter" : "shopping-bag", size: 42).foregroundStyle(UsagiTheme.accentPink)
             Text(hasRecords ? "沒有符合篩選的紀錄" : "還沒有敗家紀錄").font(.headline)
             Text(hasRecords ? "試著調整搜尋或篩選條件" : "新增第一筆，資料會安全地存在手機裡").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if !hasRecords { Button("新增紀錄", action: add).buttonStyle(.borderedProminent) }
@@ -1112,7 +1108,7 @@ private struct ToastView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Label(text, systemImage: "checkmark.circle.fill")
+            PulsoLabel(title: text, iconKey: "circle-check-big", solid: true)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             if let actionTitle, let action {

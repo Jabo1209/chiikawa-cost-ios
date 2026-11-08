@@ -6,12 +6,16 @@ struct AppShellView: View {
 
     var body: some View {
         TabView {
-            Tab("紀錄", systemImage: "list.bullet") {
+            Tab {
                 ContentView()
+            } label: {
+                PulsoLabel(title: "紀錄", iconKey: "list")
             }
 
-            Tab("每月花費", systemImage: "chart.bar.fill") {
+            Tab {
                 MonthlySpendingView()
+            } label: {
+                PulsoLabel(title: "每月花費", iconKey: "chart-bar", solid: true)
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)

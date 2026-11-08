@@ -289,8 +289,9 @@ private struct TimelineCarouselOverlay: View {
                     }
                     Spacer()
                     Button(action: dismiss) {
-                        Image(systemName: "xmark").font(.headline).foregroundColor(.white).padding(12).background(.black.opacity(0.35), in: Circle())
+                        PulsoGlyph("x", size: 18).foregroundColor(.white).padding(12).background(.black.opacity(0.35), in: Circle())
                     }
+                    .accessibilityLabel("關閉")
                 }
                 .padding(.horizontal, 20)
 

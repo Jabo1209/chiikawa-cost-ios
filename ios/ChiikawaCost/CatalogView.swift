@@ -27,7 +27,7 @@ struct CatalogView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         HStack(spacing: 10) {
                             HStack(spacing: 8) {
-                                Image(systemName: "magnifyingglass")
+                                PulsoGlyph("search", size: 18)
                                     .foregroundColor(UsagiTheme.mutedText)
                                 TextField("搜尋名稱、尺寸或分類…", text: $catalogStore.searchText)
                                     .foregroundColor(UsagiTheme.text)
@@ -257,7 +257,7 @@ private struct PendingSyncBanner: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label("有 \(count) 筆收藏變更待同步", systemImage: "arrow.triangle.2.circlepath")
+            PulsoLabel(title: "有 \(count) 筆收藏變更待同步", iconKey: "refresh-cw")
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(UsagiTheme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -312,10 +312,10 @@ private struct CatalogActionMenu: View {
                     if authStore.isSignedIn, let avatarURL = authStore.avatarURL {
                         AsyncImage(url: avatarURL) { phase in
                             if let image = phase.image { image.resizable().scaledToFill() }
-                            else { Image(systemName: "person.crop.circle.fill").resizable() }
+                            else { PulsoGlyph("circle-user-round", size: 38, solid: true) }
                         }
                     } else {
-                        Image(systemName: "ellipsis.circle")
+                        PulsoGlyph("circle-ellipsis", size: 32)
                     }
                 }
                 .frame(width: 38, height: 38)
@@ -334,6 +334,7 @@ private struct CatalogActionMenu: View {
                 }
             }
         }
+        .accessibilityLabel("更多功能")
         .menuOrder(.fixed)
     }
 }
@@ -364,7 +365,7 @@ private struct WishListSheet: View {
 
                 if selectedItems.isEmpty {
                     VStack(spacing: 10) {
-                        Image(systemName: "heart").font(.system(size: 42)).foregroundColor(UsagiTheme.accentPink)
+                        PulsoGlyph("heart", size: 42).foregroundColor(UsagiTheme.accentPink)
                         Text("還沒有選擇想收的商品").foregroundColor(UsagiTheme.mutedText)
                         Text("從下方點選卡片加入清單").font(.caption).foregroundColor(UsagiTheme.mutedText)
                     }
@@ -391,8 +392,9 @@ private struct WishListSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if let preview, let data = preview.pngData() {
                         ShareLink(item: data, preview: SharePreview("想收清單", image: Image(uiImage: preview))) {
-                            Image(systemName: "square.and.arrow.up")
+                            PulsoGlyph("share-2", size: 21)
                         }
+                        .accessibilityLabel("分享想收清單")
                         .disabled(selectedItems.isEmpty)
                     }
                 }
@@ -440,7 +442,7 @@ private struct PassportSheet: View {
                 }
                 if let passportURL {
                     Section {
-                        ShareLink(item: passportURL) { Label("分享收藏護照連結", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: passportURL) { PulsoLabel(title: "分享收藏護照連結", iconKey: "share-2") }
                         Text(passportURL.absoluteString).font(.caption2).foregroundColor(UsagiTheme.mutedText).textSelection(.enabled)
                     }
                 } else {
@@ -522,7 +524,7 @@ private struct LoginSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                Image(systemName: "person.crop.circle.badge.checkmark").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
+                PulsoGlyph("user-round-check", size: 48).foregroundColor(UsagiTheme.accentPink)
                 Text("登入兔兔收藏圖鑑").font(.title3.weight(.bold)).foregroundColor(UsagiTheme.text)
                 Text("登入後可以把本機收藏同步到同一個 Google 帳號。登入前，所有資料仍會保留在手機裡。")
                     .font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
@@ -571,14 +573,14 @@ private struct CatalogHeader: View {
                         .background(UsagiTheme.accentPink, in: Capsule())
                 }
                 Button(action: refresh) {
-                    Image(systemName: isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
-                        .font(.headline)
+                    PulsoGlyph("refresh-cw", size: 19)
                         .foregroundColor(UsagiTheme.text)
                         .padding(10)
                         .background(UsagiTheme.surface, in: Circle())
                         .overlay { Circle().stroke(UsagiTheme.border, lineWidth: 1) }
                 }
                 .disabled(isLoading)
+                .accessibilityLabel(isLoading ? "載入中" : "重新整理圖鑑")
             }
             Text("收藏 \((catalog?.tabs ?? []).flatMap { $0.items }.count) 件兔兔商品")
                 .font(.caption.weight(.medium))
@@ -699,19 +701,18 @@ private struct CatalogCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                 Button(action: onTap) {
-                    Image(systemName: "info.circle.fill")
-                        .font(.system(size: 10, weight: .bold))
+                    PulsoGlyph("info", size: 12)
                         .foregroundColor(UsagiTheme.surface)
                         .padding(5)
                         .background(UsagiTheme.accentPink, in: Circle())
                 }
+                .accessibilityLabel("查看商品資訊")
                 .buttonStyle(.plain)
                 .padding(5)
             }
             .overlay(alignment: .topTrailing) {
                 if collected {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
+                    PulsoGlyph("check", size: 12)
                         .foregroundColor(.white)
                         .padding(6)
                         .background(UsagiTheme.accentPink, in: Circle())
@@ -768,8 +769,8 @@ private struct CatalogItemSheet: View {
                     .frame(height: 260)
                     .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
                     Text(item.name).font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text)
-                    if let type = item.type { Label(type, systemImage: "tag").foregroundColor(UsagiTheme.mutedText) }
-                    if let size = item.size { Label(size, systemImage: "ruler").foregroundColor(UsagiTheme.mutedText) }
+                    if let type = item.type { PulsoLabel(title: type, iconKey: "tag").foregroundColor(UsagiTheme.mutedText) }
+                    if let size = item.size { PulsoLabel(title: size, iconKey: "ruler").foregroundColor(UsagiTheme.mutedText) }
                     HStack(spacing: 10) {
                         Button(isCollected ? "取消收藏" : "加入收藏", action: toggleCollected).buttonStyle(UsagiPrimaryButtonStyle())
                         Button(isWanted ? "取消想收" : "加入想收", action: toggleWanted).buttonStyle(UsagiSecondaryButtonStyle())
@@ -870,7 +871,7 @@ private struct CatalogEmptyState: View {
     let retry: (() -> Void)?
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "books.vertical").font(.system(size: 42)).foregroundColor(UsagiTheme.accentPink)
+            PulsoGlyph("library-big", size: 42).foregroundColor(UsagiTheme.accentPink)
             Text(message).font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
             if let retry { Button("重新載入", action: retry).buttonStyle(UsagiPrimaryButtonStyle()) }
         }
