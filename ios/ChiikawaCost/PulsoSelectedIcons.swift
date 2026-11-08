@@ -358,6 +358,54 @@ extension PulsoIcon {
         .path("M6.707 5.293l5.293 5.292l5.293 -5.292a1 1 0 0 1 1.414 1.414l-5.292 5.293l5.292 5.293a1 1 0 0 1 -1.414 1.414l-5.293 -5.292l-5.293 5.292a1 1 0 1 1 -1.414 -1.414l5.292 -5.293l-5.292 -5.293a1 1 0 0 1 1.414 -1.414", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), stroke: false),
     ])
 
++    public static let sun = PulsoIcon("Sun", "sun", nodes: [
+        .circle(12, 12, 4, motion: IconMotion(.pulse, a: 0.1, ox: 12, oy: 12)),
+        .path("M12 2v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("M12 20v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("m4.93 4.93 1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("m17.66 17.66 1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("M2 12h2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("M20 12h2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("m6.34 17.66-1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+        .path("m19.07 4.93-1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12)),
+    ], solid: [
+        .circle(12, 12, 4, motion: IconMotion(.pulse, a: 0.1, ox: 12, oy: 12)),
+        .path("M12 2v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("M12 20v2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("m4.93 4.93 1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("m17.66 17.66 1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("M2 12h2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("M20 12h2", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("m6.34 17.66-1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+        .path("m19.07 4.93-1.41 1.41", motion: IconMotion(.spin, a: 90, ox: 12, oy: 12), fill: false),
+    ])
+
+    public static let moon = PulsoIcon("Moon", "moon", nodes: [
+        .path("M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401", motion: IconMotion(.swing, a: 20, ox: 12, oy: 12)),
+    ], solid: [
+        .path("M12 1.992a10 10 0 1 0 9.236 13.838c.341 -.82 -.476 -1.644 -1.298 -1.31a6.5 6.5 0 0 1 -6.864 -10.787l.077 -.08c.551 -.63 .113 -1.653 -.758 -1.653h-.266l-.068 -.006l-.06 -.002z", motion: IconMotion(.swing, a: 20, ox: 12, oy: 12), stroke: false),
+    ])
+
+    public static let listFilter = PulsoIcon("ListFilter", "list-filter", nodes: [
+        .path("M2 5h20", motion: IconMotion(.growX, ox: 12, oy: 5)),
+        .path("M6 12h12", motion: IconMotion(.growX, d: 0.08, ox: 12, oy: 12)),
+        .path("M9 19h6", motion: IconMotion(.growX, d: 0.16, ox: 12, oy: 19)),
+    ], solid: [
+        .path("M2 5h20", motion: IconMotion(.growX, ox: 12, oy: 5), fill: false),
+        .path("M6 12h12", motion: IconMotion(.growX, d: 0.08, ox: 12, oy: 12), fill: false),
+        .path("M9 19h6", motion: IconMotion(.growX, d: 0.16, ox: 12, oy: 19), fill: false),
+    ])
+
+    public static let shoppingBag = PulsoIcon("ShoppingBag", "shopping-bag", nodes: [
+        .path("M16 10a4 4 0 0 1-8 0", motion: IconMotion(.redraw, d: 0.1, ox: 12, oy: 12)),
+        .path("M3.103 6.034h17.794", motion: IconMotion(.swing, a: 8, ox: 12, oy: 2)),
+        .path("M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z", motion: IconMotion(.swing, a: 8, ox: 12, oy: 2)),
+    ], solid: [
+        .path("M16 10a4 4 0 0 1-8 0", motion: IconMotion(.redraw, d: 0.1, ox: 12, oy: 12), role: .cut),
+        .path("M3.103 6.034h17.794", motion: IconMotion(.swing, a: 8, ox: 12, oy: 2), role: .line),
+        .path("M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z", motion: IconMotion(.swing, a: 8, ox: 12, oy: 2)),
+    ])
+
     public static let iconNames: [String] = [
         "arrow-up-down",
         "banknote",
@@ -395,6 +443,10 @@ extension PulsoIcon {
         "upload",
         "user-round-check",
         "x",
+        "sun",
+        "moon",
+        "list-filter",
+        "shopping-bag",
     ]
 
     public static func byKey(_ key: String) -> PulsoIcon? {
@@ -435,6 +487,10 @@ extension PulsoIcon {
         case "upload": .upload
         case "user-round-check": .userRoundCheck
         case "x": .x
+        case "sun": .sun
+        case "moon": .moon
+        case "list-filter": .listFilter
+        case "shopping-bag": .shoppingBag
         default: nil
         }
     }
