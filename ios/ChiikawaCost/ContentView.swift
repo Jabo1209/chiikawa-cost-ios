@@ -441,9 +441,15 @@ private func contribution(for record: PurchaseRecord, in key: MonthKey) -> Month
     var cashOnDeliveryAmount = 0.0
     var belongsToMonth = false
     switch record.payment {
-    case "刷卡" where orderKey == key:
-        cardAmount = record.cardTotal
-        belongsToMonth = true
+    case "刷卡":
+        if orderKey == key {
+            cardAmount = record.cardTotal
+            belongsToMonth = true
+        }
+        if arrivalKey == key, record.shipping != 0 {
+            cashOnDeliveryAmount = record.shipping
+            belongsToMonth = true
+        }
     case "到付" where arrivalKey == key:
         cashOnDeliveryAmount = record.productPrice + record.shipping
         belongsToMonth = true
@@ -491,6 +497,13 @@ struct MonthlySpendingView: View {
                 monthly.cardAmount += record.cardTotal
                 monthly.recordIDs.insert(record.id)
                 totals[orderKey] = monthly
+
+                if record.shipping != 0 {
+                    var arrivalMonthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
+                    arrivalMonthly.cashOnDeliveryAmount += record.shipping
+                    arrivalMonthly.recordIDs.insert(record.id)
+                    totals[arrivalKey] = arrivalMonthly
+                }
             case "到付":
                 var monthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
                 monthly.cashOnDeliveryAmount += record.productPrice + record.shipping
@@ -1021,7 +1034,10 @@ private struct RecordEditor: View {
                 }
                 Section("付款") {
                     Picker("付款方式", selection: $record.payment) { ForEach(["刷卡","到付","匯款+到付"], id: \.self) { Text($0) } }
-                    if record.payment == "刷卡" { MoneyField(title: "刷卡總價", value: $record.cardTotal) }
+                    if record.payment == "刷卡" {
+                        MoneyField(title: "刷卡總價", value: $record.cardTotal)
+                        MoneyField(title: "運費", value: $record.shipping)
+                    }
                     if record.payment == "到付" { MoneyField(title: "商品價格", value: $record.productPrice); MoneyField(title: "運費", value: $record.shipping) }
                     if record.payment == "匯款+到付" { MoneyField(title: "已匯款金額", value: $record.transferred); MoneyField(title: "到付金額", value: $record.codAmount); MoneyField(title: "運費", value: $record.shipping) }
                     HStack { Text("合計"); Spacer(); Text(record.total.currency).fontWeight(.semibold).monospacedDigit() }
@@ -1069,6 +1085,7 @@ private struct RecordEditor: View {
 private struct MoneyField: View {
     let title: String; @Binding var value: Double
     @State private var text: String
+    @State private var selection: TextSelection?
     @FocusState private var isFocused: Bool
     init(title: String, value: Binding<Double>) {
         self.title = title
@@ -1078,11 +1095,14 @@ private struct MoneyField: View {
     var body: some View {
         HStack {
             Text(title); Spacer()
-            TextField("輸入金額", text: $text)
+            TextField("輸入金額", text: $text, selection: $selection)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 140)
                 .focused($isFocused)
+                .onChange(of: isFocused) { _, focused in
+                    if focused { moveCaretToEnd() }
+                }
                 .onChange(of: text) {
                     let normalized = $0.replacingOccurrences(of: ",", with: "")
                     if normalized != text { text = normalized }
@@ -1098,6 +1118,10 @@ private struct MoneyField: View {
                 }
             }
         }
+    }
+
+    private func moveCaretToEnd() {
+        selection = TextSelection(insertionPoint: text.endIndex)
     }
 }
 

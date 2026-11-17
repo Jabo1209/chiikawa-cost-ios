@@ -842,6 +842,8 @@ private struct CatalogMoneyField: View {
     let title: String
     @Binding var value: Double
     @State private var text: String
+    @State private var selection: TextSelection?
+    @FocusState private var isFocused: Bool
 
     init(title: String, value: Binding<Double>) {
         self.title = title
@@ -853,16 +855,23 @@ private struct CatalogMoneyField: View {
         HStack {
             Text(title)
             Spacer()
-            TextField("未記錄", text: $text)
+            TextField("未記錄", text: $text, selection: $selection)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 140)
+                .focused($isFocused)
+                .onChange(of: isFocused) { _, focused in
+                    if focused { moveCaretToEnd() }
+                }
                 .onChange(of: text) { newValue in
                     let normalized = newValue.replacingOccurrences(of: ",", with: "")
                     if normalized != newValue { text = normalized }
                     value = max(0, Double(normalized) ?? 0)
                 }
         }
+    }
+    private func moveCaretToEnd() {
+        selection = TextSelection(insertionPoint: text.endIndex)
     }
 }
 

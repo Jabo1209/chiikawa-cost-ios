@@ -25,7 +25,7 @@ struct PurchaseRecord: Identifiable, Codable, Equatable {
 
     var total: Double {
         switch payment {
-        case "刷卡": cardTotal
+        case "刷卡": cardTotal + shipping
         case "匯款+到付": transferred + codAmount + shipping
         default: productPrice + shipping
         }
