@@ -730,9 +730,13 @@ private struct CatalogCard: View {
                 .frame(height: 26, alignment: .top)
         }
         .padding(5)
-        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(collected ? UsagiTheme.ink : UsagiTheme.border, lineWidth: collected ? 1.5 : 1) }
-        .shadow(color: .black.opacity(0.04), radius: 7, y: 3)
+        .usagiSurface(cornerRadius: UsagiTheme.cardRadius)
+        .overlay {
+            if collected {
+                RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous)
+                    .strokeBorder(UsagiTheme.ink, lineWidth: 1.5)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: onCollect)
     }

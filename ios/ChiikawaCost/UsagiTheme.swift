@@ -2,14 +2,16 @@ import SwiftUI
 import UIKit
 
 enum UsagiTheme {
-    static let background = dynamic(light: 0xF3F3F1, dark: 0x151516)
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x242426)
-    static let surfaceSoft = dynamic(light: 0xECECEA, dark: 0x303033)
+    static let background = dynamic(light: 0xF3F3F1, dark: 0x101115)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x212329)
+    static let surfaceSoft = dynamic(light: 0xECECEA, dark: 0x30333B)
     static let text = dynamic(light: 0x161616, dark: 0xFAFAFA)
-    static let mutedText = dynamic(light: 0x69696A, dark: 0xBDBDBF)
-    static let border = dynamic(light: 0xE5E5E3, dark: 0x404043)
+    static let mutedText = dynamic(light: 0x69696A, dark: 0xBABFC9)
+    static let border = dynamic(light: 0xE5E5E3, dark: 0x41454F)
     static let ink = dynamic(light: 0x111111, dark: 0xF5F5F3)
-    static let selectionFill = dynamic(light: 0xEAEAEA, dark: 0x39393C)
+    static let selectionFill = dynamic(light: 0xEAEAEA, dark: 0x383D48)
+    static let paperLight = dynamic(light: 0xFFFFFF, dark: 0x545966)
+    static let paperShade = dynamic(light: 0xD2D1CE, dark: 0x14151B)
     static let danger = dynamic(light: 0xA13939, dark: 0xF0A1A1)
 
     private static func dynamic(light: UInt, dark: UInt) -> Color {
@@ -67,12 +69,34 @@ struct UsagiSecondaryButtonStyle: ButtonStyle {
 }
 
 extension View {
-    func usagiSurface(cornerRadius: CGFloat = UsagiTheme.controlRadius, tint: Color? = nil) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background((tint ?? UsagiTheme.surface).shadow(.drop(color: .black.opacity(0.055), radius: 5, y: 3)), in: shape)
+    func usagiSurface(cornerRadius: CGFloat = UsagiTheme.controlRadius, tint: Color? = nil, elevated: Bool = true) -> some View {
+        modifier(UsagiSurface(radius: cornerRadius, tint: tint, elevated: elevated))
+    }
+}
+
+private struct UsagiSurface: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let radius: CGFloat
+    let tint: Color?
+    let elevated: Bool
+
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let color = tint ?? UsagiTheme.surface
+        let depth = dark && tint == nil
+        let fill = LinearGradient(colors: depth ? [UsagiTheme.surfaceSoft, color] : [color, color],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        let rim = LinearGradient(colors: dark ? [.white.opacity(0.19), .white.opacity(0.045)] : [UsagiTheme.border, UsagiTheme.border],
+                                 startPoint: .top, endPoint: .bottom)
+        content
+            .background {
+                shape.fill(fill)
+                    .shadow(color: .black.opacity(elevated ? (dark ? 0.32 : 0.055) : 0),
+                            radius: dark ? 8 : 5, y: dark ? 5 : 3)
+            }
             .overlay {
-                shape.strokeBorder(UsagiTheme.border, lineWidth: 0.75)
+                shape.strokeBorder(rim, lineWidth: 0.75)
                     .allowsHitTesting(false)
             }
     }

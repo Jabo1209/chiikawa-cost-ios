@@ -26,7 +26,7 @@ struct ContentView: View {
         selectedDay != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != "全部" || paymentFilter != "全部"
     }
 
-    private var filteredRecords: [PurchaseRecord] {
+    private var matchingRecords: [PurchaseRecord] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let matches = store.records.filter { record in
             let matchesSearch = query.isEmpty || [record.product, record.platform, record.payment].joined(separator: " ").lowercased().contains(query)
@@ -49,7 +49,8 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let filteredRecords = matchingRecords
+        return NavigationStack {
             List {
                 RecordCalendar(
                     orders: CalendarOrders(records: store.records, calendar: calendar),
@@ -361,7 +362,7 @@ private struct RecordCalendar: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress: CGFloat = 0
-    @State private var grip: CGFloat = 0
+    @State private var slope: CGFloat = 0
     @State private var pageSize = CGSize(width: 340, height: 360)
     @State private var turning = false
     @GestureState private var dragging = false
@@ -378,7 +379,7 @@ private struct RecordCalendar: View {
 
     private func turn(_ step: Int) {
         guard !turning else { return }
-        if progress == 0 { grip = 0 }
+        if progress == 0 { slope = 0 }
         let target = month(step)
         turning = true
         let animation: Animation = reduceMotion ? .easeOut(duration: 0.18)
@@ -401,9 +402,19 @@ private struct RecordCalendar: View {
             .onChanged { value in
                 guard !turning else { return }
                 let delta = value.translation
-                guard abs(delta.height) > abs(delta.width) || progress != 0 else { return }
-                grip = min(1, max(-1, 2 * value.startLocation.x / max(1, pageSize.width) - 1))
-                progress = min(1, max(-1, -delta.height / max(1, pageSize.height)))
+                let width = max(1, pageSize.width)
+                let height = max(1, pageSize.height)
+                let grip = min(1, max(-1, 2 * value.startLocation.x / width - 1))
+                let rise = -delta.height
+                let inward = -grip * delta.width
+                let corner = value.startLocation.y > height * 0.65 && abs(grip) > 0.45
+                // A corner can lift sideways before the finger starts moving up.
+                let lateral = corner ? max(0, inward) : 0
+                let travel = hypot(max(0, rise), lateral) + min(0, rise)
+                let direction: CGFloat = travel >= 0 ? 1 : -1
+                let diagonal = direction * delta.width / max(24, abs(rise))
+                slope = min(1.25, max(-1.25, diagonal * 0.8 - grip * 0.35))
+                progress = max(-1, min(1, travel / height))
             }
             .onEnded { _ in
                 if progress != 0 { turn(destination) }
@@ -428,7 +439,7 @@ private struct RecordCalendar: View {
             ZStack {
                 ForEach(-1...1, id: \.self) { position in
                     page(month(position), counts: orders.counts)
-                        .modifier(PaperTurn(fold: progress - CGFloat(position), grip: grip, reduceMotion: reduceMotion))
+                        .modifier(PaperTurn(fold: progress - CGFloat(position), slope: slope, reduceMotion: reduceMotion))
                         .zIndex(Double(-position))
                         .allowsHitTesting(position == 0 && !turning)
                         .accessibilityHidden(position != 0)
@@ -436,10 +447,10 @@ private struct RecordCalendar: View {
             }
             .background {
                 RoundedRectangle(cornerRadius: 22)
-                    .fill(UsagiTheme.surfaceSoft)
+                    .fill(UsagiTheme.border)
                     .padding(.horizontal, 5)
                     .offset(y: 5)
-                    .shadow(color: .black.opacity(0.14), radius: 13, y: 8)
+                    .shadow(color: .black.opacity(0.19), radius: 13, y: 8)
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
             .contentShape(Rectangle())
@@ -473,12 +484,14 @@ private struct RecordCalendar: View {
             }
             .padding(.leading, 10)
             .buttonStyle(.plain)
-            grid(date, counts: counts)
+            CalendarGrid(month: date, counts: counts, selectedDay: selectedDay) { day in
+                selectedDay = day
+            }
+            .equatable()
         }
         .padding(10)
         .padding(.top, 10)
-        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 22))
-        .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(UsagiTheme.border, lineWidth: 0.75) }
+        .usagiSurface(cornerRadius: 22, elevated: false)
     }
 
     private var bindingRings: some View {
@@ -499,7 +512,21 @@ private struct RecordCalendar: View {
         .allowsHitTesting(false)
     }
 
-    private func grid(_ month: Date, counts: [Date: Int]) -> some View {
+}
+
+// Keep calendar arithmetic and day buttons independent of drag updates.
+private struct CalendarGrid: View, Equatable {
+    let month: Date
+    let counts: [Date: Int]
+    let selectedDay: Date?
+    let select: (Date?) -> Void
+    @Environment(\.calendar) private var calendar
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.month == rhs.month && lhs.selectedDay == rhs.selectedDay && lhs.counts == rhs.counts
+    }
+
+    var body: some View {
         let offset = (calendar.component(.weekday, from: month) + 5) % 7
         let length = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
@@ -513,7 +540,7 @@ private struct RecordCalendar: View {
                     let selected = selectedDay == date
                     let count = counts[calendar.startOfDay(for: date), default: 0]
                     Button {
-                        selectedDay = selected ? nil : date
+                        select(selected ? nil : date)
                     } label: {
                         Text(String(day + 1))
                             .font(.subheadline.weight(count > 0 ? .bold : .regular))
@@ -540,32 +567,55 @@ private struct RecordCalendar: View {
                 }
             }
         }
-        .background(UsagiTheme.surface)
     }
 }
 
-// The printed face stays flat. Its lower edge and the reverse side share a crease.
-private struct PaperFace: Shape {
-    let fold: CGFloat
-    let grip: CGFloat
+// The crease is y = slope * x + intercept. Both faces use the same line.
+private struct PaperFold {
+    let size: CGSize
+    let progress: CGFloat
+    let slope: CGFloat
 
-    func path(in rect: CGRect) -> Path {
-        let edge = rect.height * (1 - fold)
-        let tilt = grip * sin(.pi * fold) * rect.width * 0.09
+    var intercept: CGFloat {
+        let span = size.height + abs(slope) * size.width
+        let bottom = size.height - min(0, slope * size.width)
+        // Start with a shallow fold, then roll the remaining sheet over the rings.
+        return bottom - span * (0.5 * progress + 0.5 * progress * progress)
+    }
+
+    func halfPlane(above: Bool) -> Path {
+        let far = above ? -size.height * 4 : size.height * 4
         var path = Path()
-        path.move(to: .zero)
-        path.addLine(to: CGPoint(x: rect.width, y: 0))
-        path.addLine(to: CGPoint(x: rect.width, y: edge - tilt))
-        path.addQuadCurve(to: CGPoint(x: 0, y: edge + tilt),
-                          control: CGPoint(x: rect.midX, y: edge + 10 * sin(.pi * fold)))
+        path.move(to: CGPoint(x: 0, y: intercept))
+        path.addLine(to: CGPoint(x: size.width, y: intercept + slope * size.width))
+        path.addLine(to: CGPoint(x: size.width, y: far))
+        path.addLine(to: CGPoint(x: 0, y: far))
         path.closeSubpath()
         return path
+    }
+
+    // Reflect the lifted corner across the crease, compressing the back as it rolls up.
+    var reverse: CGAffineTransform {
+        let compression = 1 - progress * progress
+        let k = (1 + compression) / (1 + slope * slope)
+        return CGAffineTransform(a: 1 - k * slope * slope, b: k * slope,
+                                 c: k * slope, d: 1 - k,
+                                 tx: -k * slope * intercept, ty: k * intercept)
+    }
+}
+
+private struct PaperFace: Shape {
+    let fraction: CGFloat
+    let slope: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        PaperFold(size: rect.size, progress: fraction, slope: slope).halfPlane(above: true)
     }
 }
 
 private struct PaperTurn: AnimatableModifier {
     var fold: CGFloat
-    let grip: CGFloat
+    let slope: CGFloat
     let reduceMotion: Bool
 
     var animatableData: CGFloat {
@@ -575,29 +625,26 @@ private struct PaperTurn: AnimatableModifier {
 
     func body(content: Content) -> some View {
         let fraction = max(0, min(1, fold))
-        // Once the crease reaches the rings, the back of the sheet rolls over them.
-        let crease = min(1, fraction / 0.82)
+        let tilt = slope * (1 - fraction * fraction)
         if reduceMotion {
             content.opacity(Double(1 - fraction))
         } else {
             content
-                .clipShape(PaperFace(fold: crease, grip: grip))
+                .clipShape(PaperFace(fraction: fraction, slope: tilt))
                 .overlay {
                     if fraction > 0 && fraction < 1 {
-                        GeometryReader { proxy in
-                            let lift = sin(.pi * fraction)
-                            let height = proxy.size.height * lift * (0.09 + 0.52 * fraction * fraction)
-                            let edge = proxy.size.height * (1 - crease)
-                            let tilt = grip * sin(.pi * crease) * proxy.size.width * 0.09
-                            RoundedRectangle(cornerRadius: min(14, height / 3))
-                                .fill(LinearGradient(
-                                    colors: [UsagiTheme.border, UsagiTheme.surface, UsagiTheme.surfaceSoft, UsagiTheme.border],
-                                    startPoint: .top, endPoint: .bottom
-                                ))
-                                .frame(width: proxy.size.width + 6 * lift, height: height)
-                                .shadow(color: .black.opacity(0.22 * Double(lift)), radius: 7, y: 5)
-                                .rotationEffect(.radians(-atan2(Double(2 * tilt), Double(proxy.size.width))))
-                                .offset(x: -3 * lift, y: edge - height + 7 * lift)
+                        Canvas { context, size in
+                            let paper = PaperFold(size: size, progress: fraction, slope: tilt)
+                            let sheet = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 22)
+                            let back = sheet.intersection(paper.halfPlane(above: false)).applying(paper.reverse)
+                            let start = CGPoint(x: 0, y: paper.intercept)
+                            let depth = max(1, (size.height - min(0, tilt * size.width) - paper.intercept)
+                                            * (1 - fraction * fraction) / (1 + tilt * tilt))
+                            let end = CGPoint(x: tilt * depth, y: start.y - depth)
+                            let colors = [UsagiTheme.paperShade, UsagiTheme.surfaceSoft,
+                                          UsagiTheme.paperLight, UsagiTheme.surface]
+                            context.addFilter(.shadow(color: .black.opacity(0.28), radius: 5, y: 4))
+                            context.fill(back, with: .linearGradient(Gradient(colors: colors), startPoint: start, endPoint: end))
                         }
                         .allowsHitTesting(false)
                     }
@@ -743,7 +790,7 @@ private func contribution(for record: PurchaseRecord, in key: MonthKey) -> Month
 struct MonthlySpendingView: View {
     @EnvironmentObject private var store: PurchaseStore
 
-    private var months: [MonthlySpending] {
+    private var monthlyTotals: [MonthlySpending] {
         let calendar = Calendar.current
         var totals: [MonthKey: MonthlySpendingAccumulator] = [:]
 
@@ -803,15 +850,11 @@ struct MonthlySpendingView: View {
         }
     }
 
-    private var average: Double {
-        guard !months.isEmpty else { return 0 }
-        return months.reduce(0) { $0 + $1.amount } / Double(months.count)
-    }
-
-    private var maximum: Double { max(months.map(\.amount).max() ?? 0, 1) }
-
     var body: some View {
-        NavigationStack {
+        let months = monthlyTotals
+        let average = months.isEmpty ? 0 : months.reduce(0.0) { $0 + $1.amount } / Double(months.count)
+        let maximum = max(months.map(\.amount).max() ?? 0, 1)
+        return NavigationStack {
             ZStack {
                 LinearGradient(
                     colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
@@ -1204,11 +1247,7 @@ private struct RecordRow: View {
             }
         }
         .padding(15)
-        .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.primary.opacity(0.045), lineWidth: 1)
-        }
+        .usagiSurface(cornerRadius: 20)
         .accessibilityElement(children: .combine)
         .accessibilityHint("點兩下編輯，向右滑動可改為已購買或已收到，向左滑動可刪除")
     }
