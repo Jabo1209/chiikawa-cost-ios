@@ -4,6 +4,8 @@ import AVFoundation
 
 struct ContentView: View {
     @EnvironmentObject private var store: PurchaseStore
+    @State private var displayedMonth = Date.now
+    @State private var selectedDay: Date?
     @State private var searchText = ""
     @State private var statusFilter = "全部"
     @State private var paymentFilter = "全部"
@@ -21,7 +23,7 @@ struct ContentView: View {
     @AppStorage("usagiDarkMode") private var darkMode = false
 
     private var hasActiveFilters: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != "全部" || paymentFilter != "全部"
+        selectedDay != nil || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || statusFilter != "全部" || paymentFilter != "全部"
     }
 
     private var filteredRecords: [PurchaseRecord] {
@@ -30,7 +32,11 @@ struct ContentView: View {
             let matchesSearch = query.isEmpty || [record.product, record.platform, record.payment].joined(separator: " ").lowercased().contains(query)
             return matchesSearch && (statusFilter == "全部" || record.status == statusFilter) && (paymentFilter == "全部" || record.payment == paymentFilter)
         }
-        return matches.sorted { lhs, rhs in
+        let visible = matches.filter { record in
+            guard let selectedDay else { return true }
+            return Calendar.current.isDate(record.orderDate, inSameDayAs: selectedDay)
+        }
+        return visible.sorted { lhs, rhs in
             switch sortOption {
             case .orderDateDescending: lhs.orderDate > rhs.orderDate
             case .orderDateAscending: lhs.orderDate < rhs.orderDate
@@ -45,10 +51,14 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
-                SummaryPanel(records: store.records, selectedMonth: $unpaidMonth)
+                SummaryPanel(records: store.records, displayedMonth: displayedMonth, selectedMonth: $unpaidMonth)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 7, trailing: 16))
+                RecordCalendar(records: store.records, anchor: $displayedMonth, selectedDay: $selectedDay)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 17, leading: 16, bottom: 15, trailing: 16))
                 FilterBar(
                     status: $statusFilter,
                     payment: $paymentFilter,
@@ -69,9 +79,9 @@ struct ContentView: View {
                         }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             Button { updateStatus(record, to: "已收到") } label: { PulsoLabel(title: "已收到", iconKey: "circle-check-big", solid: true) }
-                                .tint(.green)
+                                .tint(Color(white: 0.24))
                             Button { updateStatus(record, to: "已購買") } label: { PulsoLabel(title: "已購買", iconKey: "shopping-cart", solid: true) }
-                                .tint(.orange)
+                                .tint(Color.gray)
                         }
                         .contextMenu {
                             Button { editingRecord = record } label: { PulsoLabel(title: "編輯", iconKey: "pencil") }
@@ -137,7 +147,7 @@ struct ContentView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: filteredRecords.map(\.id))
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
         .preferredColorScheme(darkMode ? .dark : .light)
     }
 
@@ -184,6 +194,7 @@ struct ContentView: View {
 
     private func resetFilters() {
         withAnimation {
+            selectedDay = nil
             searchText = ""
             statusFilter = "全部"
             paymentFilter = "全部"
@@ -307,7 +318,7 @@ private struct RecentlyDeletedView: View {
             }
             .onAppear { store.purgeExpiredDeletedRecords() }
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 }
 
@@ -327,10 +338,203 @@ private enum SortOption: String, CaseIterable, Identifiable {
     }
 }
 
+private struct RecordCalendar: View {
+    let records: [PurchaseRecord]
+    @Binding var anchor: Date
+    @Binding var selectedDay: Date?
+    @Environment(\.calendar) private var calendar
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var progress: Double = 0
+    @State private var pageHeight: CGFloat = 200
+    @GestureState private var dragging = false
+    @State private var turning = false
+
+    private var monthStart: Date {
+        calendar.dateInterval(of: .month, for: anchor)?.start ?? anchor
+    }
+
+    private func turn(_ step: Int) {
+        guard !turning, let target = calendar.date(byAdding: .month, value: step, to: monthStart) else { return }
+        turning = true
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: 0.09),
+                      completionCriteria: .removed) {
+            progress = Double(step)
+        } completion: {
+            if step != 0 {
+                anchor = target
+                selectedDay = nil
+            }
+            progress = 0
+            turning = false
+        }
+    }
+
+    private var pageDrag: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .updating($dragging) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !turning else { return }
+                let dy = value.translation.height
+                guard abs(dy) > abs(value.translation.width) else {
+                    progress = 0
+                    return
+                }
+                progress = Double(max(-1, min(1, dy / max(pageHeight, 1))))
+            }
+            .onEnded { _ in
+                guard !turning else { return }
+                turn(abs(progress) >= 0.4 ? (progress < 0 ? -1 : 1) : 0)
+            }
+    }
+
+    var body: some View {
+        let start = monthStart
+        let counts = Dictionary(grouping: records) { calendar.startOfDay(for: $0.orderDate) }.mapValues(\.count)
+        VStack(spacing: 0) {
+            HStack {
+                Button { turn(1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("上一個月")
+                Spacer()
+                Text(start, format: .dateTime.year().month(.wide)).font(.title3.weight(.semibold))
+                Spacer()
+                Button { turn(-1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("下一個月")
+            }
+            .disabled(turning || dragging)
+            ZStack {
+                ForEach(-1...1, id: \.self) { position in
+                    let month = calendar.date(byAdding: .month, value: position, to: start) ?? start
+                    let fold = min(1, max(0, Double(position) - progress))
+                    grid(month, counts: counts)
+                        .modifier(PaperTurn(fold: fold, reduceMotion: reduceMotion))
+                        .zIndex(Double(position))
+                        .allowsHitTesting(position == 0 && !turning)
+                        .accessibilityHidden(position != 0)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                pageHeight = height
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(pageDrag)
+            .onChange(of: dragging) { _, active in
+                if !active && !turning && progress != 0 {
+                    turn(0)
+                }
+            }
+        }
+        .padding(10)
+        .padding(.top, 10)
+        .foregroundStyle(UsagiTheme.text)
+        .usagiSurface(cornerRadius: 22)
+        .overlay(alignment: .top) {
+            HStack {
+                ForEach(0..<11, id: \.self) { _ in
+                    Capsule()
+                        .strokeBorder(
+                            LinearGradient(colors: [.gray, .white, .gray], startPoint: .leading, endPoint: .trailing),
+                            lineWidth: 2.5
+                        )
+                        .frame(width: 10, height: 24)
+                        .shadow(color: .black.opacity(0.22), radius: 1, y: 2)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 16)
+            .offset(y: -11)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func grid(_ month: Date, counts: [Date: Int]) -> some View {
+        let offset = (calendar.component(.weekday, from: month) + 5) % 7
+        let length = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+            ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { weekday in
+                Text(weekday).font(.caption).foregroundStyle(UsagiTheme.mutedText)
+                    .frame(height: 30)
+            }
+            ForEach(0..<42, id: \.self) { slot in
+                let day = slot - offset
+                if day >= 0, day < length, let date = calendar.date(byAdding: .day, value: day, to: month) {
+                    let selected = selectedDay == date
+                    let count = counts[date, default: 0]
+                    Button {
+                        selectedDay = selected ? nil : date
+                    } label: {
+                        Text(String(day + 1))
+                            .font(.subheadline.weight(count > 0 ? .bold : .regular))
+                            .foregroundStyle(selected ? UsagiTheme.background : UsagiTheme.text)
+                            .frame(width: 36, height: 36)
+                            .background(selected ? UsagiTheme.ink : Color.clear, in: Circle())
+                            .overlay {
+                                if calendar.isDateInToday(date) {
+                                    Circle().stroke(UsagiTheme.ink, lineWidth: 1)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if count > 0 {
+                                    Circle().fill(Color.green).frame(width: 7, height: 7)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(day + 1) 日，\(count) 筆紀錄")
+                } else {
+                    Color.clear.frame(height: 40)
+                }
+            }
+        }
+        .background(UsagiTheme.surface)
+    }
+}
+
+private struct PaperTurn: AnimatableModifier {
+    var fold: Double
+    let reduceMotion: Bool
+    var animatableData: Double {
+        get { fold }
+        set { fold = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let fraction = min(1, max(0, fold))
+        let angle = reduceMotion ? 0 : -acos(1 - fraction)
+        return content
+            .overlay {
+                LinearGradient(colors: [.clear, .black.opacity(0.24), .white.opacity(0.45)],
+                               startPoint: .top, endPoint: .bottom)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .opacity(reduceMotion ? 0 : fraction)
+                    .allowsHitTesting(false)
+            }
+            .rotation3DEffect(.radians(angle), axis: (x: 1, y: 0, z: 0),
+                              anchor: .top, perspective: 0.12)
+            .opacity(reduceMotion ? 1 - fraction : min(1, (1 - fraction) * 8))
+    }
+}
+
 private struct SummaryPanel: View {
     let records: [PurchaseRecord]
+    let displayedMonth: Date
     @Binding var selectedMonth: Int?
-    private var total: Double { records.reduce(0) { $0 + $1.total } }
+    @Environment(\.calendar) private var calendar
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var total: Double {
+        records.reduce(0) { sum, record in
+            calendar.isDate(record.orderDate, equalTo: displayedMonth, toGranularity: .month)
+                ? sum + record.total : sum
+        }
+    }
     private var unpaid: Double { records.filter { selectedMonth == nil || $0.arrivalMonth == selectedMonth }.reduce(0) { $0 + $1.unpaid } }
     private var waiting: Int { records.filter { $0.status == "已購買" }.count }
 
@@ -341,30 +545,7 @@ private struct SummaryPanel: View {
                 Spacer()
                 Text("\(records.count) 筆紀錄")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
-            }
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    PulsoLabel(title: "總金額", iconKey: "circle-dollar-sign")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.76))
-                    Text(total.currency)
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        .minimumScaleFactor(0.58)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                LoopingSummaryVideo()
-                    .frame(width: 116, height: 65)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(.white.opacity(0.3), lineWidth: 1)
-                    }
-                    .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
-                    .accessibilityHidden(true)
+                    .foregroundStyle(UsagiTheme.mutedText)
             }
 
             HStack(spacing: 10) {
@@ -382,11 +563,36 @@ private struct SummaryPanel: View {
                 .buttonStyle(.plain)
                 MetricTile(title: "待收貨", value: "\(waiting) 筆", iconKey: "package")
             }
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("當月總花費")
+                        .font(.caption)
+                        .foregroundStyle(UsagiTheme.mutedText)
+                    Text(total.currency)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: total))
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: total)
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        .minimumScaleFactor(0.58)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                LoopingSummaryVideo()
+                    .frame(width: 116, height: 65)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(.white.opacity(0.3), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+                    .accessibilityHidden(true)
+            }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(UsagiTheme.text)
         .padding(18)
-        .background(LinearGradient(colors: [UsagiTheme.accentPink, Color(hex: 0xCFAE9E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: UsagiTheme.accentPink.opacity(0.18), radius: 16, y: 8)
+        .usagiSurface(cornerRadius: 24)
     }
 }
 
@@ -549,7 +755,7 @@ struct MonthlySpendingView: View {
         NavigationStack {
             ZStack {
                 LinearGradient(
-                    colors: [UsagiTheme.background, UsagiTheme.accentPink.opacity(0.12), UsagiTheme.background],
+                    colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
@@ -558,14 +764,14 @@ struct MonthlySpendingView: View {
                 if months.isEmpty {
                     VStack(spacing: 12) {
                         PulsoGlyph("chart-bar", size: 42)
-                            .foregroundStyle(UsagiTheme.accentPink)
+                            .foregroundStyle(UsagiTheme.ink)
                         Text("還沒有花費紀錄").font(.headline)
                         Text("將物品設為已購買或已收到後，這裡會自動加總。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .padding(28)
-                    .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 26))
+                    .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 26))
                     .padding()
                 } else {
                     ScrollView {
@@ -581,10 +787,10 @@ struct MonthlySpendingView: View {
                                 }
                                 Spacer()
                                 PulsoGlyph("sparkles", size: 28)
-                                    .foregroundStyle(UsagiTheme.accentPink)
+                                    .foregroundStyle(UsagiTheme.ink)
                             }
                             .padding(20)
-                            .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 24))
+                            .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 24))
 
                             Text("每月明細")
                                 .font(.headline)
@@ -617,7 +823,7 @@ struct MonthlySpendingView: View {
                 MonthlySpendingDetailView(key: key)
             }
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 }
 
@@ -652,7 +858,7 @@ private struct MonthlySpendingCard: View {
                     .fill(.primary.opacity(0.08))
                     .overlay(alignment: .leading) {
                         Capsule()
-                            .fill(UsagiTheme.accentPink.gradient)
+                            .fill(UsagiTheme.ink.gradient)
                             .frame(width: proxy.size.width * month.amount / maximum)
                     }
             }
@@ -680,7 +886,7 @@ private struct MonthlySpendingDetailView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [UsagiTheme.background, UsagiTheme.accentPink.opacity(0.12), UsagiTheme.background],
+                colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -700,10 +906,10 @@ private struct MonthlySpendingDetailView: View {
                         Spacer()
                         Text("\(contributions.count) 項商品")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(UsagiTheme.accentPink)
+                            .foregroundStyle(UsagiTheme.ink)
                     }
                     .padding(20)
-                    .glassEffect(.regular.tint(UsagiTheme.accentPink.opacity(0.12)), in: .rect(cornerRadius: 24))
+                    .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 24))
 
                     ForEach(contributions) { contribution in
                         MonthlyPurchaseRow(contribution: contribution)
@@ -753,7 +959,7 @@ private struct MonthlyPurchaseRow: View {
                 .foregroundStyle(.secondary)
         }
         .padding(17)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .usagiSurface(cornerRadius: 22)
         .accessibilityElement(children: .combine)
     }
 }
@@ -841,7 +1047,7 @@ private struct MetricTile: View {
                 if showsMenuIndicator { PulsoGlyph("chevron-down", size: 8) }
             }
             .font(.caption2)
-            .foregroundStyle(.white.opacity(0.75))
+            .foregroundStyle(UsagiTheme.mutedText)
             .lineLimit(1)
             Text(value)
                 .font(.headline.monospacedDigit())
@@ -850,7 +1056,7 @@ private struct MetricTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
     }
 }
 
@@ -917,7 +1123,7 @@ private struct FilterMenu: View {
 
 private struct RecordRow: View {
     let record: PurchaseRecord
-    private var badgeColor: Color { record.status == "已收到" ? .green : record.status == "已購買" ? .orange : UsagiTheme.accentPink }
+    private var badgeColor: Color { record.status == "已收到" ? UsagiTheme.ink : UsagiTheme.mutedText }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -963,9 +1169,9 @@ private struct PlatformIcon: View {
     }
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 13).fill(received ? Color.green.opacity(0.12) : UsagiTheme.surfaceSoft)
+            RoundedRectangle(cornerRadius: 13).fill(received ? UsagiTheme.selectionFill : UsagiTheme.surfaceSoft)
             if received {
-                PulsoGlyph("circle-check-big", size: 24, solid: true).foregroundStyle(.green)
+                PulsoGlyph("circle-check-big", size: 24, solid: true).foregroundStyle(UsagiTheme.ink)
             } else if let assetName {
                 Image(assetName)
                     .resizable()
@@ -978,7 +1184,7 @@ private struct PlatformIcon: View {
                     )
                     .padding(assetName == "platform-chiikawa-official" ? 2 : 7)
             } else {
-                PulsoGlyph("store", size: 22, solid: true).foregroundStyle(UsagiTheme.accentPink)
+                PulsoGlyph("store", size: 22, solid: true).foregroundStyle(UsagiTheme.ink)
             }
         }.frame(width: 46, height: 46)
     }
@@ -988,7 +1194,7 @@ private struct EmptyRecordsView: View {
     let hasRecords: Bool; let add: () -> Void
     var body: some View {
         VStack(spacing: 12) {
-            PulsoGlyph(hasRecords ? "list-filter" : "shopping-bag", size: 42).foregroundStyle(UsagiTheme.accentPink)
+            PulsoGlyph(hasRecords ? "list-filter" : "shopping-bag", size: 42).foregroundStyle(UsagiTheme.ink)
             Text(hasRecords ? "沒有符合篩選的紀錄" : "還沒有敗家紀錄").font(.headline)
             Text(hasRecords ? "試著調整搜尋或篩選條件" : "新增第一筆，資料會安全地存在手機裡").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if !hasRecords { Button("新增紀錄", action: add).buttonStyle(.borderedProminent) }
@@ -1054,6 +1260,8 @@ private struct RecordEditor: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(UsagiTheme.background)
             .navigationTitle(record.product.isEmpty ? "新增紀錄" : "編輯紀錄").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -1136,17 +1344,17 @@ private struct ToastView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             if let actionTitle, let action {
-                Divider().frame(height: 18).overlay(.white.opacity(0.35))
+                Divider().frame(height: 18).overlay(UsagiTheme.background.opacity(0.35))
                 Button(actionTitle, action: action)
                     .fontWeight(.bold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(UsagiTheme.background)
             }
         }
         .font(.subheadline.weight(.semibold))
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .foregroundStyle(.white)
-        .background(.black.opacity(0.86), in: Capsule())
+        .foregroundStyle(UsagiTheme.background)
+        .background(UsagiTheme.ink, in: Capsule())
         .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
     }
 }

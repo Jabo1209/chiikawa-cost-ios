@@ -23,12 +23,12 @@ struct UsagiHelpSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 
     private func helpRow(_ symbol: String, _ title: String, _ body: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Text(symbol).font(.title3.weight(.bold)).foregroundColor(UsagiTheme.accentPink).frame(width: 28)
+            Text(symbol).font(.title3.weight(.bold)).foregroundColor(UsagiTheme.ink).frame(width: 28)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).foregroundColor(UsagiTheme.text)
                 Text(body).font(.subheadline).foregroundColor(UsagiTheme.mutedText)
@@ -58,7 +58,7 @@ struct UsagiUpdatesView: View {
             } else {
                 ForEach(entries) { entry in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(entry.publishedOn).font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.accentPink)
+                        Text(entry.publishedOn).font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.ink)
                         Text(entry.body).font(.body).foregroundColor(UsagiTheme.text)
                     }
                     .padding(.vertical, 8)
@@ -187,7 +187,7 @@ struct CollectionTimelineView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("COLLECTION JOURNAL").font(.caption.weight(.bold)).tracking(1.2).foregroundColor(UsagiTheme.accentPink)
+                Text("COLLECTION JOURNAL").font(.caption.weight(.bold)).tracking(1.2).foregroundColor(UsagiTheme.ink)
                 Text("收藏時間軸").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(UsagiTheme.text)
                 Text("每一隻兔兔，都有值得記住的入手日。").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
                 if isLoading {
@@ -196,7 +196,7 @@ struct CollectionTimelineView: View {
                         .padding(.vertical, 80)
                 } else if dayEntries.isEmpty {
                     VStack(spacing: 10) {
-                        Text("♡").font(.system(size: 48)).foregroundColor(UsagiTheme.accentPink)
+                        Text("♡").font(.system(size: 48)).foregroundColor(UsagiTheme.ink)
                         Text("還沒有收藏時間軸").font(.headline).foregroundColor(UsagiTheme.text)
                         Text("收藏商品後，它會出現在這裡。\n目前時間軸使用本機加入收藏的日期。")
                             .font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
@@ -228,7 +228,7 @@ struct CollectionTimelineView: View {
                                                     .foregroundColor(matches.isEmpty ? UsagiTheme.mutedText : UsagiTheme.text)
                                             }
                                             .frame(maxWidth: .infinity).frame(height: 48)
-                                            .background(matches.isEmpty ? UsagiTheme.surface.opacity(0.45) : UsagiTheme.accentPinkSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .background(matches.isEmpty ? UsagiTheme.surface.opacity(0.45) : UsagiTheme.selectionFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         }.buttonStyle(.plain).disabled(matches.isEmpty)
                                     } else { Color.clear.frame(height: 48) }
                                 }
@@ -366,13 +366,13 @@ private struct TimelineCollectionCard: View {
                 .frame(height: 300)
                 .background(UsagiTheme.surfaceSoft, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Text(item.type ?? "收藏").font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.accentPink)
+            Text(item.type ?? "收藏").font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.ink)
             Text(item.name).font(.title2.weight(.bold)).foregroundColor(UsagiTheme.text).lineLimit(2)
             Text(item.size ?? "尺寸未記錄").font(.subheadline).foregroundColor(UsagiTheme.mutedText)
         }
         .padding(16)
         .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(UsagiTheme.accentPink, lineWidth: 1.5) }
+        .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(UsagiTheme.ink, lineWidth: 1.5) }
     }
 }
 

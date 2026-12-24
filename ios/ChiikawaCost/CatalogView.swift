@@ -35,7 +35,7 @@ struct CatalogView: View {
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 11)
-                            .usagiGlass(cornerRadius: 999)
+                            .usagiSurface(cornerRadius: 999)
 
                             CatalogActionMenu(
                                 darkMode: $darkMode,
@@ -126,7 +126,7 @@ struct CatalogView: View {
                 PassportSheet(catalog: catalogStore.catalog, collectedIDs: collectionStore.collectedIDs)
             }
         }
-            .tint(UsagiTheme.accentPink)
+            .tint(UsagiTheme.ink)
             .preferredColorScheme(darkMode ? .dark : .light)
             .onChange(of: authStore.accessToken) { token in
                 guard token != nil else { return }
@@ -264,7 +264,7 @@ private struct PendingSyncBanner: View {
                 .padding(12)
         }
         .buttonStyle(.plain)
-        .usagiGlass(cornerRadius: UsagiTheme.controlRadius, tint: UsagiTheme.accentPinkSoft)
+        .usagiSurface(cornerRadius: UsagiTheme.controlRadius, tint: UsagiTheme.selectionFill)
     }
 }
 
@@ -321,15 +321,15 @@ private struct CatalogActionMenu: View {
                 .frame(width: 38, height: 38)
                 .clipShape(Circle())
                 .foregroundColor(UsagiTheme.text)
-                .usagiGlass(cornerRadius: 999)
+                .usagiSurface(cornerRadius: 999)
 
                 if pendingCount > 0 {
                     Text(pendingCount > 99 ? "99+" : "\(pendingCount)")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(UsagiTheme.background)
                         .padding(.horizontal, 4)
                         .frame(minWidth: 16, minHeight: 16)
-                        .background(UsagiTheme.accentPink, in: Capsule())
+                        .background(UsagiTheme.ink, in: Capsule())
                         .overlay { Capsule().stroke(UsagiTheme.background, lineWidth: 2) }
                 }
             }
@@ -365,7 +365,7 @@ private struct WishListSheet: View {
 
                 if selectedItems.isEmpty {
                     VStack(spacing: 10) {
-                        PulsoGlyph("heart", size: 42).foregroundColor(UsagiTheme.accentPink)
+                        PulsoGlyph("heart", size: 42).foregroundColor(UsagiTheme.ink)
                         Text("還沒有選擇想收的商品").foregroundColor(UsagiTheme.mutedText)
                         Text("從下方點選卡片加入清單").font(.caption).foregroundColor(UsagiTheme.mutedText)
                     }
@@ -403,7 +403,7 @@ private struct WishListSheet: View {
             .task { renderPreview() }
         }
         .presentationDetents([.large])
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 
     private func renderPreview() {
@@ -455,7 +455,7 @@ private struct PassportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 
     private func generate() {
@@ -478,8 +478,8 @@ private struct WishPickerCard: View {
                 Text(item.name).font(.caption.weight(.semibold)).foregroundColor(UsagiTheme.text).lineLimit(2)
             }
             .padding(8)
-            .background(selected ? UsagiTheme.accentPinkSoft : UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(selected ? UsagiTheme.accentPink : UsagiTheme.border, lineWidth: selected ? 1.5 : 1) }
+            .background(selected ? UsagiTheme.selectionFill : UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(selected ? UsagiTheme.ink : UsagiTheme.border, lineWidth: selected ? 1.5 : 1) }
         }
         .buttonStyle(.plain)
     }
@@ -504,17 +504,17 @@ private struct WishImageCanvas: View {
                         CachedCatalogImage(path: item.img)
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         if withNames { Text(item.name).font(.system(size: 10, weight: .semibold)).foregroundColor(UsagiTheme.text).lineLimit(2).multilineTextAlignment(.center) }
                     }
                     .padding(6)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
         }
         .padding(20)
         .frame(width: 360)
-        .background(Color(hex: 0xFDEFC8))
+        .background(UsagiTheme.background)
     }
 }
 
@@ -524,7 +524,7 @@ private struct LoginSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                PulsoGlyph("user-round-check", size: 48).foregroundColor(UsagiTheme.accentPink)
+                PulsoGlyph("user-round-check", size: 48).foregroundColor(UsagiTheme.ink)
                 Text("登入兔兔收藏圖鑑").font(.title3.weight(.bold)).foregroundColor(UsagiTheme.text)
                 Text("登入後可以把本機收藏同步到同一個 Google 帳號。登入前，所有資料仍會保留在手機裡。")
                     .font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
@@ -538,7 +538,7 @@ private struct LoginSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
         .onChange(of: authStore.isSignedIn) { signedIn in
             if signedIn { dismiss() }
         }
@@ -567,10 +567,10 @@ private struct CatalogHeader: View {
                 if !isSignedIn {
                     Button("Google 登入", action: login)
                         .font(.caption.weight(.semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(UsagiTheme.background)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
-                        .background(UsagiTheme.accentPink, in: Capsule())
+                        .background(UsagiTheme.ink, in: Capsule())
                 }
                 Button(action: refresh) {
                     PulsoGlyph("refresh-cw", size: 19)
@@ -587,7 +587,7 @@ private struct CatalogHeader: View {
                 .foregroundColor(UsagiTheme.mutedText)
         }
         .padding(18)
-        .usagiGlass(cornerRadius: UsagiTheme.panelRadius)
+        .usagiSurface(cornerRadius: UsagiTheme.panelRadius)
     }
 }
 
@@ -602,12 +602,12 @@ private struct CatalogTabBar: View {
                     Button { withAnimation(.easeOut(duration: 0.18)) { selected = tab.name } } label: {
                         Text(tab.name)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundColor(selected == tab.name ? .white : UsagiTheme.text)
+                            .foregroundColor(selected == tab.name ? UsagiTheme.background : UsagiTheme.text)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
                     }
                     .buttonStyle(.plain)
-                    .usagiGlass(cornerRadius: 999, tint: selected == tab.name ? UsagiTheme.accentPink : nil)
+                    .usagiSurface(cornerRadius: 999, tint: selected == tab.name ? UsagiTheme.ink : nil)
                 }
             }
         }
@@ -624,12 +624,12 @@ private struct CatalogFilterBar: View {
                     Button { withAnimation(.easeOut(duration: 0.16)) { selection = filter } } label: {
                         Text(filter.rawValue)
                             .font(.caption.weight(.semibold))
-                            .foregroundColor(selection == filter ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                            .foregroundColor(selection == filter ? UsagiTheme.ink : UsagiTheme.mutedText)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 7)
                     }
                     .buttonStyle(.plain)
-                    .usagiGlass(cornerRadius: 999, tint: selection == filter ? UsagiTheme.accentPinkSoft : nil)
+                    .usagiSurface(cornerRadius: 999, tint: selection == filter ? UsagiTheme.selectionFill : nil)
                 }
             }
         }
@@ -645,17 +645,17 @@ private struct CatalogTypeBar: View {
             HStack(spacing: 8) {
                 Button("全部") { selected = nil }
                     .font(.caption.weight(.semibold))
-                    .foregroundColor(selected == nil ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                    .foregroundColor(selected == nil ? UsagiTheme.ink : UsagiTheme.mutedText)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
-                    .usagiGlass(cornerRadius: 999, tint: selected == nil ? UsagiTheme.accentPinkSoft : nil)
+                    .usagiSurface(cornerRadius: 999, tint: selected == nil ? UsagiTheme.selectionFill : nil)
                 ForEach(types, id: \.self) { type in
                     Button(type) { selected = type }
                         .font(.caption.weight(.semibold))
-                        .foregroundColor(selected == type ? UsagiTheme.accentPink : UsagiTheme.mutedText)
+                        .foregroundColor(selected == type ? UsagiTheme.ink : UsagiTheme.mutedText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .usagiGlass(cornerRadius: 999, tint: selected == type ? UsagiTheme.accentPinkSoft : nil)
+                        .usagiSurface(cornerRadius: 999, tint: selected == type ? UsagiTheme.selectionFill : nil)
                 }
             }
         }
@@ -697,14 +697,14 @@ private struct CatalogCard: View {
                 CachedCatalogImage(path: item.img)
                     .frame(maxWidth: .infinity)
                     .aspectRatio(1, contentMode: .fit)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                 Button(action: onTap) {
                     PulsoGlyph("info", size: 12)
                         .foregroundColor(UsagiTheme.surface)
                         .padding(5)
-                        .background(UsagiTheme.accentPink, in: Circle())
+                        .background(UsagiTheme.ink, in: Circle())
                 }
                 .accessibilityLabel("查看商品資訊")
                 .buttonStyle(.plain)
@@ -713,9 +713,9 @@ private struct CatalogCard: View {
             .overlay(alignment: .topTrailing) {
                 if collected {
                     PulsoGlyph("check", size: 12)
-                        .foregroundColor(.white)
+                        .foregroundColor(UsagiTheme.background)
                         .padding(6)
-                        .background(UsagiTheme.accentPink, in: Circle())
+                        .background(UsagiTheme.ink, in: Circle())
                         .padding(5)
                 }
             }
@@ -731,7 +731,7 @@ private struct CatalogCard: View {
         }
         .padding(5)
         .background(UsagiTheme.surface, in: RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(collected ? UsagiTheme.accentPink : UsagiTheme.border, lineWidth: collected ? 1.5 : 1) }
+        .overlay { RoundedRectangle(cornerRadius: UsagiTheme.cardRadius, style: .continuous).stroke(collected ? UsagiTheme.ink : UsagiTheme.border, lineWidth: collected ? 1.5 : 1) }
         .shadow(color: .black.opacity(0.04), radius: 7, y: 3)
         .contentShape(Rectangle())
         .onTapGesture(perform: onCollect)
@@ -785,7 +785,7 @@ private struct CatalogItemSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
     }
 }
 
@@ -880,7 +880,7 @@ private struct CatalogEmptyState: View {
     let retry: (() -> Void)?
     var body: some View {
         VStack(spacing: 12) {
-            PulsoGlyph("library-big", size: 42).foregroundColor(UsagiTheme.accentPink)
+            PulsoGlyph("library-big", size: 42).foregroundColor(UsagiTheme.ink)
             Text(message).font(.subheadline).foregroundColor(UsagiTheme.mutedText).multilineTextAlignment(.center)
             if let retry { Button("重新載入", action: retry).buttonStyle(UsagiPrimaryButtonStyle()) }
         }

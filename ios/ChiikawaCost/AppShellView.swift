@@ -16,7 +16,7 @@ struct AppShellView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .environmentObject(purchaseStore)
-        .tint(UsagiTheme.accentPink)
+        .tint(UsagiTheme.ink)
         .preferredColorScheme(darkMode ? .dark : .light)
     }
 }
