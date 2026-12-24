@@ -28,13 +28,12 @@ struct ContentView: View {
 
     private var matchingRecords: [PurchaseRecord] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matches = store.records.filter { record in
-            let matchesSearch = query.isEmpty || [record.product, record.platform, record.payment].joined(separator: " ").lowercased().contains(query)
-            return matchesSearch && (statusFilter == "全部" || record.status == statusFilter) && (paymentFilter == "全部" || record.payment == paymentFilter)
-        }
-        let visible = matches.filter { record in
-            guard let selectedDay else { return true }
-            return calendar.isDate(record.orderDate, inSameDayAs: selectedDay)
+        let day = selectedDay.flatMap { calendar.dateInterval(of: .day, for: $0) }
+        let visible = store.records.filter { record in
+            if let day, record.orderDate < day.start || record.orderDate >= day.end { return false }
+            if statusFilter != "全部" && record.status != statusFilter { return false }
+            if paymentFilter != "全部" && record.payment != paymentFilter { return false }
+            return query.isEmpty || [record.product, record.platform, record.payment].joined(separator: " ").lowercased().contains(query)
         }
         return visible.sorted { lhs, rhs in
             switch sortOption {
@@ -53,7 +52,7 @@ struct ContentView: View {
         return NavigationStack {
             List {
                 RecordCalendar(
-                    orders: CalendarOrders(records: store.records, calendar: calendar),
+                    orders: store.calendarOrders(for: calendar),
                     anchor: $displayedMonth,
                     selectedDay: $selectedDay
                 )
@@ -73,20 +72,31 @@ struct ContentView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 7, trailing: 16))
                 ForEach(filteredRecords) { record in
                     RecordRow(record: record)
+                        .equatable()
                         .contentShape(Rectangle())
                         .onTapGesture { editingRecord = record }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { delete(record) } label: { PulsoLabel(title: "刪除", iconKey: "trash") }
+                            Button(role: .destructive) { delete(record) } label: {
+                                PulsoLabel(title: "刪除", iconKey: "trash").foregroundStyle(.white)
+                            }
+                            .tint(UsagiTheme.deleteAction)
                         }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button { updateStatus(record, to: "已收到") } label: { PulsoLabel(title: "已收到", iconKey: "circle-check-big", solid: true) }
-                                .tint(Color(white: 0.24))
-                            Button { updateStatus(record, to: "已購買") } label: { PulsoLabel(title: "已購買", iconKey: "shopping-cart", solid: true) }
-                                .tint(Color.gray)
+                            Button { updateStatus(record, to: "已收到") } label: {
+                                PulsoLabel(title: "已收到", iconKey: "circle-check-big", solid: true).foregroundStyle(.white)
+                            }
+                            .tint(UsagiTheme.receiveAction)
+                            Button { updateStatus(record, to: "已購買") } label: {
+                                PulsoLabel(title: "已購買", iconKey: "shopping-cart", solid: true).foregroundStyle(.white)
+                            }
+                            .tint(UsagiTheme.purchaseAction)
                         }
                         .contextMenu {
                             Button { editingRecord = record } label: { PulsoLabel(title: "編輯", iconKey: "pencil") }
-                            Button(role: .destructive) { delete(record) } label: { PulsoLabel(title: "刪除", iconKey: "trash") }
+                            Button(role: .destructive) { delete(record) } label: {
+                                PulsoLabel(title: "刪除", iconKey: "trash")
+                            }
+                            .tint(UsagiTheme.danger)
                         }
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -284,8 +294,9 @@ private struct RecentlyDeletedView: View {
                                 .padding(.vertical, 4)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { permanentlyDeleting = deleted } label: {
-                                        PulsoLabel(title: "永久刪除", iconKey: "trash")
+                                        PulsoLabel(title: "永久刪除", iconKey: "trash").foregroundStyle(.white)
                                     }
+                                    .tint(UsagiTheme.deleteAction)
                                 }
                             }
                         } header: {
@@ -313,6 +324,7 @@ private struct RecentlyDeletedView: View {
                     if let permanentlyDeleting { store.permanentlyDelete(permanentlyDeleting) }
                     permanentlyDeleting = nil
                 }
+                .tint(UsagiTheme.danger)
                 Button("取消", role: .cancel) { permanentlyDeleting = nil }
             } message: {
                 Text("永久刪除後無法復原。")
@@ -339,19 +351,26 @@ private enum SortOption: String, CaseIterable, Identifiable {
     }
 }
 
-// Index once per record update instead of scanning the purchase list on every drag frame.
-private struct CalendarOrders {
-    var counts: [Date: Int] = [:]
-    var totals: [Date: Double] = [:]
+// Only the paper layers observe the continuous gesture values.
+@Observable
+private final class PageMotion {
+    var progress: CGFloat = 0
+    var slope: CGFloat = 0
 
-    init(records: [PurchaseRecord], calendar: Calendar) {
-        for record in records {
-            let day = calendar.startOfDay(for: record.orderDate)
-            counts[day, default: 0] += 1
-            if let start = calendar.dateInterval(of: .month, for: day)?.start {
-                totals[start, default: 0] += record.total
-            }
-        }
+    var destination: Int {
+        guard abs(progress) >= 0.4 else { return 0 }
+        return progress > 0 ? 1 : -1
+    }
+}
+
+private struct MovingPaper: ViewModifier {
+    let motion: PageMotion
+    let position: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content.modifier(PaperTurn(fold: motion.progress - CGFloat(position),
+                                   slope: motion.slope, reduceMotion: reduceMotion))
     }
 }
 
@@ -361,8 +380,8 @@ private struct RecordCalendar: View {
     @Binding var selectedDay: Date?
     @Environment(\.calendar) private var calendar
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var progress: CGFloat = 0
-    @State private var slope: CGFloat = 0
+    @State private var motion = PageMotion()
+    @State private var preview = 0
     @State private var pageSize = CGSize(width: 340, height: 360)
     @State private var turning = false
     @GestureState private var dragging = false
@@ -372,26 +391,31 @@ private struct RecordCalendar: View {
         return calendar.date(byAdding: .month, value: step, to: start) ?? start
     }
 
-    private var destination: Int {
-        guard abs(progress) >= 0.4 else { return 0 }
-        return progress > 0 ? 1 : -1
-    }
-
     private func turn(_ step: Int) {
         guard !turning else { return }
-        if progress == 0 { slope = 0 }
+        if motion.progress == 0 { motion.slope = 0 }
         let target = month(step)
+        preview = step
         turning = true
-        let animation: Animation = reduceMotion ? .easeOut(duration: 0.18)
-            : step == 0 ? .spring(duration: 0.36, bounce: 0.12) : .easeInOut(duration: 0.55)
+        let remaining = Double(abs(CGFloat(step) - motion.progress))
+        let duration = 0.10 + 0.26 * remaining
+        let animation: Animation
+        if reduceMotion {
+            animation = .easeOut(duration: 0.14)
+        } else if step == 0 {
+            animation = .spring(duration: 0.23, bounce: 0.1)
+        } else {
+            animation = motion.progress == 0 ? .easeInOut(duration: duration) : .easeOut(duration: duration)
+        }
         withAnimation(animation, completionCriteria: .removed) {
-            progress = CGFloat(step)
+            motion.progress = CGFloat(step)
         } completion: {
             if step != 0 {
                 anchor = target
                 selectedDay = nil
             }
-            progress = 0
+            preview = 0
+            motion.progress = 0
             turning = false
         }
     }
@@ -413,16 +437,17 @@ private struct RecordCalendar: View {
                 let travel = hypot(max(0, rise), lateral) + min(0, rise)
                 let direction: CGFloat = travel >= 0 ? 1 : -1
                 let diagonal = direction * delta.width / max(24, abs(rise))
-                slope = min(1.25, max(-1.25, diagonal * 0.8 - grip * 0.35))
-                progress = max(-1, min(1, travel / height))
+                motion.slope = min(1.25, max(-1.25, diagonal * 0.8 - grip * 0.35))
+                motion.progress = max(-1, min(1, travel / height))
+                if preview != motion.destination { preview = motion.destination }
             }
             .onEnded { _ in
-                if progress != 0 { turn(destination) }
+                if motion.progress != 0 { turn(motion.destination) }
             }
     }
 
     var body: some View {
-        let total = orders.totals[month(destination)] ?? 0
+        let total = orders.totals[month(preview)] ?? 0
         VStack(spacing: 36) {
             VStack(spacing: 5) {
                 Text(total.currency)
@@ -439,7 +464,7 @@ private struct RecordCalendar: View {
             ZStack {
                 ForEach(-1...1, id: \.self) { position in
                     page(month(position), counts: orders.counts)
-                        .modifier(PaperTurn(fold: progress - CGFloat(position), slope: slope, reduceMotion: reduceMotion))
+                        .modifier(MovingPaper(motion: motion, position: position, reduceMotion: reduceMotion))
                         .zIndex(Double(-position))
                         .allowsHitTesting(position == 0 && !turning)
                         .accessibilityHidden(position != 0)
@@ -456,7 +481,7 @@ private struct RecordCalendar: View {
             .contentShape(Rectangle())
             .highPriorityGesture(pageDrag)
             .onChange(of: dragging) { _, active in
-                if !active && !turning && progress != 0 { turn(0) }
+                if !active && !turning && motion.progress != 0 { turn(0) }
             }
             .overlay(alignment: .top) { bindingRings }
         }
@@ -583,8 +608,8 @@ private struct PaperFold {
         return bottom - span * (0.5 * progress + 0.5 * progress * progress)
     }
 
-    func halfPlane(above: Bool) -> Path {
-        let far = above ? -size.height * 4 : size.height * 4
+    func face() -> Path {
+        let far = -size.height * 4
         var path = Path()
         path.move(to: CGPoint(x: 0, y: intercept))
         path.addLine(to: CGPoint(x: size.width, y: intercept + slope * size.width))
@@ -609,7 +634,7 @@ private struct PaperFace: Shape {
     let slope: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        PaperFold(size: rect.size, progress: fraction, slope: slope).halfPlane(above: true)
+        PaperFold(size: rect.size, progress: fraction, slope: slope).face()
     }
 }
 
@@ -636,14 +661,17 @@ private struct PaperTurn: AnimatableModifier {
                         Canvas { context, size in
                             let paper = PaperFold(size: size, progress: fraction, slope: tilt)
                             let sheet = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 22)
-                            let back = sheet.intersection(paper.halfPlane(above: false)).applying(paper.reverse)
+                            // The reflected sheet crosses the same crease. Clip after transforming
+                            // so the renderer never needs to compute a path intersection.
+                            context.clip(to: paper.face())
+                            let back = sheet.applying(paper.reverse)
                             let start = CGPoint(x: 0, y: paper.intercept)
                             let depth = max(1, (size.height - min(0, tilt * size.width) - paper.intercept)
                                             * (1 - fraction * fraction) / (1 + tilt * tilt))
                             let end = CGPoint(x: tilt * depth, y: start.y - depth)
                             let colors = [UsagiTheme.paperShade, UsagiTheme.surfaceSoft,
                                           UsagiTheme.paperLight, UsagiTheme.surface]
-                            context.addFilter(.shadow(color: .black.opacity(0.28), radius: 5, y: 4))
+                            context.fill(back.offsetBy(dx: 0, dy: 3), with: .color(.black.opacity(0.12)))
                             context.fill(back, with: .linearGradient(Gradient(colors: colors), startPoint: start, endPoint: end))
                         }
                         .allowsHitTesting(false)
@@ -899,7 +927,7 @@ struct MonthlySpendingView: View {
                                 .font(.headline)
                                 .padding(.horizontal, 4)
 
-                            VStack(spacing: 14) {
+                            LazyVStack(spacing: 14) {
                                 ForEach(months) { month in
                                     NavigationLink(value: month.key) {
                                         MonthlySpendingCard(month: month, maximum: maximum)
@@ -978,16 +1006,16 @@ private struct MonthlySpendingDetailView: View {
     @EnvironmentObject private var store: PurchaseStore
     let key: MonthKey
 
-    private var contributions: [MonthlyPurchaseContribution] {
+    private var sortedContributions: [MonthlyPurchaseContribution] {
         store.records
             .compactMap { contribution(for: $0, in: key) }
             .sorted { $0.record.orderDate > $1.record.orderDate }
     }
 
-    private var total: Double { contributions.reduce(0) { $0 + $1.amount } }
-
     var body: some View {
-        ZStack {
+        let contributions = sortedContributions
+        let total = contributions.reduce(0.0) { $0 + $1.amount }
+        return ZStack {
             LinearGradient(
                 colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
                 startPoint: .topLeading,
@@ -996,7 +1024,7 @@ private struct MonthlySpendingDetailView: View {
             .ignoresSafeArea()
 
             ScrollView {
-                VStack(spacing: 14) {
+                LazyVStack(spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("本月合計")
@@ -1224,9 +1252,17 @@ private struct FilterMenu: View {
     }
 }
 
-private struct RecordRow: View {
+private struct RecordRow: View, Equatable {
     let record: PurchaseRecord
-    private var badgeColor: Color { record.status == "已收到" ? UsagiTheme.ink : UsagiTheme.mutedText }
+    private var badgeColor: Color {
+        switch record.status {
+        case "已收到": UsagiTheme.received
+        case "已購買": UsagiTheme.purchased
+        case "未購買": UsagiTheme.unpurchased
+        default: UsagiTheme.mutedText
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -1268,9 +1304,9 @@ private struct PlatformIcon: View {
     }
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 13).fill(received ? UsagiTheme.selectionFill : UsagiTheme.surfaceSoft)
+            RoundedRectangle(cornerRadius: 13).fill(received ? UsagiTheme.received.opacity(0.12) : UsagiTheme.surfaceSoft)
             if received {
-                PulsoGlyph("circle-check-big", size: 24, solid: true).foregroundStyle(UsagiTheme.ink)
+                PulsoGlyph("circle-check-big", size: 24, solid: true).foregroundStyle(UsagiTheme.received)
             } else if let assetName {
                 Image(assetName)
                     .resizable()

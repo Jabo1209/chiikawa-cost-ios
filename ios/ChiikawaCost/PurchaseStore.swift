@@ -52,9 +52,36 @@ struct DeletedPurchaseRecord: Identifiable, Codable, Equatable {
     }
 }
 
+struct CalendarOrders {
+    var counts: [Date: Int] = [:]
+    var totals: [Date: Double] = [:]
+
+    init(records: [PurchaseRecord], calendar: Calendar) {
+        for record in records {
+            let day = calendar.startOfDay(for: record.orderDate)
+            counts[day, default: 0] += 1
+            if let start = calendar.dateInterval(of: .month, for: day)?.start {
+                totals[start, default: 0] += record.total
+            }
+        }
+    }
+}
+
 @MainActor
 final class PurchaseStore: ObservableObject {
-    @Published private(set) var records: [PurchaseRecord] = []
+    @Published private(set) var records: [PurchaseRecord] = [] {
+        didSet { cachedOrders = nil }
+    }
+
+    private var cachedOrders: (calendar: Calendar, orders: CalendarOrders)?
+
+    func calendarOrders(for calendar: Calendar) -> CalendarOrders {
+        if let cachedOrders, cachedOrders.calendar == calendar { return cachedOrders.orders }
+        let orders = CalendarOrders(records: records, calendar: calendar)
+        cachedOrders = (calendar, orders)
+        return orders
+    }
+
     @Published private(set) var deletedRecords: [DeletedPurchaseRecord] = []
     @Published var lastError: String?
 

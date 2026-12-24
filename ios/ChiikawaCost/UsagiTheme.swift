@@ -12,6 +12,12 @@ enum UsagiTheme {
     static let selectionFill = dynamic(light: 0xEAEAEA, dark: 0x383D48)
     static let paperLight = dynamic(light: 0xFFFFFF, dark: 0x545966)
     static let paperShade = dynamic(light: 0xD2D1CE, dark: 0x14151B)
+    static let received = dynamic(light: 0x096338, dark: 0x68E7A2)
+    static let purchased = dynamic(light: 0x924000, dark: 0xFFB665)
+    static let unpurchased = dynamic(light: 0xAA245C, dark: 0xFF99C0)
+    static let receiveAction = Color(hex: 0x107344)
+    static let purchaseAction = Color(hex: 0xAC4D00)
+    static let deleteAction = Color(hex: 0xC52835)
     static let danger = dynamic(light: 0xA13939, dark: 0xF0A1A1)
 
     private static func dynamic(light: UInt, dark: UInt) -> Color {
