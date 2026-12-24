@@ -369,8 +369,8 @@ private struct MovingPaper: ViewModifier {
     let reduceMotion: Bool
 
     func body(content: Content) -> some View {
-        content.modifier(PaperTurn(fold: motion.progress - CGFloat(position),
-                                   slope: motion.slope, reduceMotion: reduceMotion))
+        let fraction = min(1, max(0, motion.progress - CGFloat(position)))
+        content.modifier(PaperTurn(fold: fraction, slope: motion.slope, reduceMotion: reduceMotion))
     }
 }
 
@@ -382,6 +382,8 @@ private struct RecordCalendar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = PageMotion()
     @State private var preview = 0
+    @State private var adjacent = 0
+    @Namespace private var paperSpace
     @State private var pageSize = CGSize(width: 340, height: 360)
     @State private var turning = false
     @GestureState private var dragging = false
@@ -395,6 +397,7 @@ private struct RecordCalendar: View {
         guard !turning else { return }
         if motion.progress == 0 { motion.slope = 0 }
         let target = month(step)
+        if step != 0 { adjacent = step }
         preview = step
         turning = true
         let remaining = Double(abs(CGFloat(step) - motion.progress))
@@ -415,13 +418,14 @@ private struct RecordCalendar: View {
                 selectedDay = nil
             }
             preview = 0
+            adjacent = 0
             motion.progress = 0
             turning = false
         }
     }
 
     private var pageDrag: some Gesture {
-        DragGesture(minimumDistance: 8, coordinateSpace: .local)
+        DragGesture(minimumDistance: 8, coordinateSpace: .named(paperSpace))
             .updating($dragging) { _, active, _ in active = true }
             .onChanged { value in
                 guard !turning else { return }
@@ -439,6 +443,8 @@ private struct RecordCalendar: View {
                 let diagonal = direction * delta.width / max(24, abs(rise))
                 motion.slope = min(1.25, max(-1.25, diagonal * 0.8 - grip * 0.35))
                 motion.progress = max(-1, min(1, travel / height))
+                let neighbor = travel == 0 ? 0 : (travel > 0 ? 1 : -1)
+                if adjacent != neighbor { adjacent = neighbor }
                 if preview != motion.destination { preview = motion.destination }
             }
             .onEnded { _ in
@@ -461,29 +467,43 @@ private struct RecordCalendar: View {
                     .font(.subheadline)
                     .foregroundStyle(UsagiTheme.mutedText)
             }
-            ZStack {
-                ForEach(-1...1, id: \.self) { position in
-                    page(month(position), counts: orders.counts)
-                        .modifier(MovingPaper(motion: motion, position: position, reduceMotion: reduceMotion))
-                        .zIndex(Double(-position))
-                        .allowsHitTesting(position == 0 && !turning)
-                        .accessibilityHidden(position != 0)
+            // Keep both animation modifiers mounted, but build only the sheet being revealed.
+            page(month(0), counts: orders.counts)
+                .allowsHitTesting(!turning)
+                .modifier(MovingPaper(motion: motion, position: 0, reduceMotion: reduceMotion))
+                .background {
+                    if adjacent == 1 {
+                        page(month(1), counts: orders.counts)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .transition(.identity)
+                    }
                 }
-            }
-            .background {
-                RoundedRectangle(cornerRadius: 22)
-                    .fill(UsagiTheme.border)
-                    .padding(.horizontal, 5)
-                    .offset(y: 5)
-                    .shadow(color: .black.opacity(0.19), radius: 13, y: 8)
-            }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
-            .contentShape(Rectangle())
-            .highPriorityGesture(pageDrag)
-            .onChange(of: dragging) { _, active in
-                if !active && !turning && motion.progress != 0 { turn(0) }
-            }
-            .overlay(alignment: .top) { bindingRings }
+                .overlay {
+                    Color.clear
+                        .overlay {
+                            if adjacent == -1 {
+                                page(month(-1), counts: orders.counts)
+                                    .transition(.identity)
+                            }
+                        }
+                        .modifier(MovingPaper(motion: motion, position: -1, reduceMotion: reduceMotion))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .coordinateSpace(name: paperSpace)
+                .background {
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(UsagiTheme.border)
+                        .padding(.horizontal, 5)
+                        .offset(y: 5)
+                        .shadow(color: .black.opacity(0.19), radius: 13, y: 8)
+                }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
+                .onChange(of: dragging) { _, active in
+                    if !active && !turning && motion.progress != 0 { turn(0) }
+                }
+                .overlay(alignment: .top) { bindingRings }
         }
         .foregroundStyle(UsagiTheme.text)
     }
@@ -509,13 +529,32 @@ private struct RecordCalendar: View {
             }
             .padding(.leading, 10)
             .buttonStyle(.plain)
-            CalendarGrid(month: date, counts: counts, selectedDay: selectedDay) { day in
-                selectedDay = day
+            .padding(.horizontal, 10)
+            .padding(.top, 20)
+            .contentShape(Rectangle())
+            .highPriorityGesture(pageDrag)
+            HStack(spacing: 0) {
+                ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { weekday in
+                    Text(weekday).font(.caption).foregroundStyle(UsagiTheme.mutedText)
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                }
             }
-            .equatable()
+            .padding(.horizontal, 10)
+            let offset = (calendar.component(.weekday, from: date) + 5) % 7
+            let length = calendar.range(of: .day, in: .month, for: date)?.count ?? 0
+            ForEach(0..<6, id: \.self) { week in
+                CalendarWeek(month: date, firstDay: week * 7 - offset, length: length,
+                             counts: counts, selectedDay: selectedDay) { day in
+                    selectedDay = day
+                }
+                .equatable()
+                .padding(.horizontal, 10)
+                .padding(.top, 2)
+                .padding(.bottom, week == 5 ? 10 : 0)
+                .contentShape(Rectangle())
+                .highPriorityGesture(pageDrag, isEnabled: week >= 4)
+            }
         }
-        .padding(10)
-        .padding(.top, 10)
         .usagiSurface(cornerRadius: 22, elevated: false)
     }
 
@@ -540,27 +579,24 @@ private struct RecordCalendar: View {
 }
 
 // Keep calendar arithmetic and day buttons independent of drag updates.
-private struct CalendarGrid: View, Equatable {
+private struct CalendarWeek: View, Equatable {
     let month: Date
+    let firstDay: Int
+    let length: Int
     let counts: [Date: Int]
     let selectedDay: Date?
     let select: (Date?) -> Void
     @Environment(\.calendar) private var calendar
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.month == rhs.month && lhs.selectedDay == rhs.selectedDay && lhs.counts == rhs.counts
+        lhs.month == rhs.month && lhs.firstDay == rhs.firstDay && lhs.length == rhs.length
+            && lhs.selectedDay == rhs.selectedDay && lhs.counts == rhs.counts
     }
 
     var body: some View {
-        let offset = (calendar.component(.weekday, from: month) + 5) % 7
-        let length = calendar.range(of: .day, in: .month, for: month)?.count ?? 0
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
-            ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { weekday in
-                Text(weekday).font(.caption).foregroundStyle(UsagiTheme.mutedText)
-                    .frame(height: 30)
-            }
-            ForEach(0..<42, id: \.self) { slot in
-                let day = slot - offset
+        HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { column in
+                let day = firstDay + column
                 if day >= 0, day < length, let date = calendar.date(byAdding: .day, value: day, to: month) {
                     let selected = selectedDay == date
                     let count = counts[calendar.startOfDay(for: date), default: 0]
@@ -588,7 +624,7 @@ private struct CalendarGrid: View, Equatable {
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(day + 1) 日，\(count) 筆紀錄")
                 } else {
-                    Color.clear.frame(height: 40)
+                    Color.clear.frame(minWidth: 36, maxWidth: .infinity, minHeight: 40)
                 }
             }
         }
