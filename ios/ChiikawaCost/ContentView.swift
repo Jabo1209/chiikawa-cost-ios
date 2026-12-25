@@ -802,44 +802,47 @@ private struct MonthlyPurchaseContribution: Identifiable {
     var amount: Double { cardAmount + transferAmount + cashOnDeliveryAmount }
 }
 
-private func contribution(for record: PurchaseRecord, in key: MonthKey) -> MonthlyPurchaseContribution? {
-    guard record.status != "未購買" else { return nil }
-    let components = Calendar.current.dateComponents([.year, .month], from: record.orderDate)
-    guard let orderYear = components.year, let orderMonth = components.month else { return nil }
-    let orderKey = MonthKey(year: orderYear, month: orderMonth)
-    let arrivalKey = MonthKey(
-        year: orderYear + (record.arrivalMonth < orderMonth ? 1 : 0),
-        month: record.arrivalMonth
-    )
+private func monthKey(for date: Date, calendar: Calendar) -> MonthKey? {
+    let components = calendar.dateComponents([.year, .month], from: date)
+    guard let year = components.year, let month = components.month else { return nil }
+    return MonthKey(year: year, month: month)
+}
+
+private func contribution(for record: PurchaseRecord, in key: MonthKey, calendar: Calendar = .current) -> MonthlyPurchaseContribution? {
+    guard let spending = spendingAttribution(for: record, calendar: calendar),
+          let orderKey = monthKey(for: spending.orderMonth, calendar: calendar),
+          let arrivalKey = monthKey(for: spending.arrivalMonth, calendar: calendar) else { return nil }
 
     var cardAmount = 0.0
     var transferAmount = 0.0
     var cashOnDeliveryAmount = 0.0
     var belongsToMonth = false
-    switch record.payment {
-    case "刷卡":
-        if orderKey == key {
-            cardAmount = record.cardTotal
+
+    if orderKey == key {
+        switch record.payment {
+        case "刷卡":
+            cardAmount = spending.cardAmount
             belongsToMonth = true
-        }
-        if arrivalKey == key, record.shipping != 0 {
-            cashOnDeliveryAmount = record.shipping
+        case "匯款+到付":
+            transferAmount = spending.transferAmount
             belongsToMonth = true
+        default:
+            break
         }
-    case "到付" where arrivalKey == key:
-        cashOnDeliveryAmount = record.productPrice + record.shipping
-        belongsToMonth = true
-    case "匯款+到付":
-        if orderKey == key {
-            transferAmount = record.transferred
+    }
+    if arrivalKey == key {
+        switch record.payment {
+        case "刷卡":
+            if record.shipping != 0 {
+                cashOnDeliveryAmount = spending.cashOnDeliveryAmount
+                belongsToMonth = true
+            }
+        case "到付", "匯款+到付":
+            cashOnDeliveryAmount = spending.cashOnDeliveryAmount
             belongsToMonth = true
+        default:
+            break
         }
-        if arrivalKey == key {
-            cashOnDeliveryAmount = record.codAmount + record.shipping
-            belongsToMonth = true
-        }
-    default:
-        break
     }
 
     guard belongsToMonth else { return nil }
@@ -853,46 +856,42 @@ private func contribution(for record: PurchaseRecord, in key: MonthKey) -> Month
 
 struct MonthlySpendingView: View {
     @EnvironmentObject private var store: PurchaseStore
+    @Environment(\.calendar) private var calendar
 
     private var monthlyTotals: [MonthlySpending] {
-        let calendar = Calendar.current
         var totals: [MonthKey: MonthlySpendingAccumulator] = [:]
 
-        for record in store.records where record.status != "未購買" {
-            let orderComponents = calendar.dateComponents([.year, .month], from: record.orderDate)
-            guard let orderYear = orderComponents.year, let orderMonth = orderComponents.month else { continue }
-            let orderKey = MonthKey(year: orderYear, month: orderMonth)
-            let arrivalKey = MonthKey(
-                year: orderYear + (record.arrivalMonth < orderMonth ? 1 : 0),
-                month: record.arrivalMonth
-            )
+        for record in store.records {
+            guard let spending = spendingAttribution(for: record, calendar: calendar),
+                  let orderKey = monthKey(for: spending.orderMonth, calendar: calendar),
+                  let arrivalKey = monthKey(for: spending.arrivalMonth, calendar: calendar) else { continue }
 
             switch record.payment {
             case "刷卡":
                 var monthly = totals[orderKey, default: MonthlySpendingAccumulator()]
-                monthly.cardAmount += record.cardTotal
+                monthly.cardAmount += spending.cardAmount
                 monthly.recordIDs.insert(record.id)
                 totals[orderKey] = monthly
 
                 if record.shipping != 0 {
                     var arrivalMonthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
-                    arrivalMonthly.cashOnDeliveryAmount += record.shipping
+                    arrivalMonthly.cashOnDeliveryAmount += spending.cashOnDeliveryAmount
                     arrivalMonthly.recordIDs.insert(record.id)
                     totals[arrivalKey] = arrivalMonthly
                 }
             case "到付":
                 var monthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
-                monthly.cashOnDeliveryAmount += record.productPrice + record.shipping
+                monthly.cashOnDeliveryAmount += spending.cashOnDeliveryAmount
                 monthly.recordIDs.insert(record.id)
                 totals[arrivalKey] = monthly
             case "匯款+到付":
                 var orderMonthly = totals[orderKey, default: MonthlySpendingAccumulator()]
-                orderMonthly.transferAmount += record.transferred
+                orderMonthly.transferAmount += spending.transferAmount
                 orderMonthly.recordIDs.insert(record.id)
                 totals[orderKey] = orderMonthly
 
                 var arrivalMonthly = totals[arrivalKey, default: MonthlySpendingAccumulator()]
-                arrivalMonthly.cashOnDeliveryAmount += record.codAmount + record.shipping
+                arrivalMonthly.cashOnDeliveryAmount += spending.cashOnDeliveryAmount
                 arrivalMonthly.recordIDs.insert(record.id)
                 totals[arrivalKey] = arrivalMonthly
             default:
@@ -1040,11 +1039,12 @@ private struct MonthlySpendingCard: View {
 
 private struct MonthlySpendingDetailView: View {
     @EnvironmentObject private var store: PurchaseStore
+    @Environment(\.calendar) private var calendar
     let key: MonthKey
 
     private var sortedContributions: [MonthlyPurchaseContribution] {
         store.records
-            .compactMap { contribution(for: $0, in: key) }
+            .compactMap { contribution(for: $0, in: key, calendar: calendar) }
             .sorted { $0.record.orderDate > $1.record.orderDate }
     }
 

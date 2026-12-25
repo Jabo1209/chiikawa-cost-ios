@@ -52,6 +52,44 @@ struct DeletedPurchaseRecord: Identifiable, Codable, Equatable {
     }
 }
 
+struct PurchaseSpendingAttribution {
+    let orderMonth: Date
+    let arrivalMonth: Date
+    let cardAmount: Double
+    let transferAmount: Double
+    let cashOnDeliveryAmount: Double
+}
+
+func spendingAttribution(for record: PurchaseRecord, calendar: Calendar) -> PurchaseSpendingAttribution? {
+    guard record.status != "未購買" else { return nil }
+    guard let orderMonth = calendar.dateInterval(of: .month, for: record.orderDate)?.start else { return nil }
+    let orderMonthNumber = calendar.component(.month, from: orderMonth)
+    let arrivalMonthNumber = record.arrivalMonth
+    guard (1...12).contains(arrivalMonthNumber) else { return nil }
+    let monthOffset = arrivalMonthNumber - orderMonthNumber + (arrivalMonthNumber < orderMonthNumber ? 12 : 0)
+    guard let arrivalMonth = calendar.date(byAdding: .month, value: monthOffset, to: orderMonth) else { return nil }
+    switch record.payment {
+    case "刷卡":
+        return PurchaseSpendingAttribution(
+            orderMonth: orderMonth, arrivalMonth: arrivalMonth,
+            cardAmount: record.cardTotal, transferAmount: 0, cashOnDeliveryAmount: record.shipping
+        )
+    case "到付":
+        return PurchaseSpendingAttribution(
+            orderMonth: orderMonth, arrivalMonth: arrivalMonth,
+            cardAmount: 0, transferAmount: 0, cashOnDeliveryAmount: record.productPrice + record.shipping
+        )
+    case "匯款+到付":
+        return PurchaseSpendingAttribution(
+            orderMonth: orderMonth, arrivalMonth: arrivalMonth,
+            cardAmount: 0, transferAmount: record.transferred,
+            cashOnDeliveryAmount: record.codAmount + record.shipping
+        )
+    default:
+        return nil
+    }
+}
+
 struct CalendarOrders {
     var counts: [Date: Int] = [:]
     var totals: [Date: Double] = [:]
@@ -60,8 +98,20 @@ struct CalendarOrders {
         for record in records {
             let day = calendar.startOfDay(for: record.orderDate)
             counts[day, default: 0] += 1
-            if let start = calendar.dateInterval(of: .month, for: day)?.start {
-                totals[start, default: 0] += record.total
+            guard let spending = spendingAttribution(for: record, calendar: calendar) else { continue }
+            switch record.payment {
+            case "刷卡":
+                totals[spending.orderMonth, default: 0] += spending.cardAmount
+                if record.shipping != 0 {
+                    totals[spending.arrivalMonth, default: 0] += spending.cashOnDeliveryAmount
+                }
+            case "到付":
+                totals[spending.arrivalMonth, default: 0] += spending.cashOnDeliveryAmount
+            case "匯款+到付":
+                totals[spending.orderMonth, default: 0] += spending.transferAmount
+                totals[spending.arrivalMonth, default: 0] += spending.cashOnDeliveryAmount
+            default:
+                break
             }
         }
     }
