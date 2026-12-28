@@ -108,6 +108,7 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(UsagiTheme.background)
+            .foregroundStyle(UsagiTheme.text)
             .searchable(
                 text: $searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -379,6 +380,7 @@ private struct RecordCalendar: View {
     @Binding var anchor: Date
     @Binding var selectedDay: Date?
     @Environment(\.calendar) private var calendar
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = PageMotion()
     @State private var preview = 0
@@ -497,7 +499,7 @@ private struct RecordCalendar: View {
                         .fill(UsagiTheme.border)
                         .padding(.horizontal, 5)
                         .offset(y: 5)
-                        .shadow(color: .black.opacity(0.19), radius: 13, y: 8)
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.10 : 0.19), radius: 13, y: 8)
                 }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
                 .onChange(of: dragging) { _, active in
@@ -563,7 +565,7 @@ private struct RecordCalendar: View {
             ForEach(0..<11, id: \.self) { _ in
                 Capsule()
                     .strokeBorder(
-                        LinearGradient(colors: [.gray, .white, .gray], startPoint: .leading, endPoint: .trailing),
+                        LinearGradient(colors: [UsagiTheme.bindingEdge, UsagiTheme.bindingHighlight, UsagiTheme.bindingEdge], startPoint: .leading, endPoint: .trailing),
                         lineWidth: 2.5
                     )
                     .frame(width: 10, height: 24)
@@ -607,10 +609,10 @@ private struct CalendarWeek: View, Equatable {
                             .font(.subheadline.weight(count > 0 ? .bold : .regular))
                             .foregroundStyle(selected ? UsagiTheme.background : UsagiTheme.text)
                             .frame(width: 36, height: 36)
-                            .background(selected ? UsagiTheme.ink : Color.clear, in: Circle())
+                            .background(selected ? UsagiTheme.accent : Color.clear, in: Circle())
                             .overlay {
                                 if calendar.isDateInToday(date) {
-                                    Circle().stroke(UsagiTheme.ink, lineWidth: 1)
+                                    Circle().stroke(UsagiTheme.accent, lineWidth: 1)
                                 }
                             }
                             .overlay(alignment: .topTrailing) {
@@ -731,7 +733,7 @@ private struct SummaryPanel: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(.white.opacity(0.3), lineWidth: 1)
+                            .stroke(UsagiTheme.mediaBorder, lineWidth: 1)
                     }
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
                     .accessibilityHidden(true)
@@ -919,12 +921,7 @@ struct MonthlySpendingView: View {
         let maximum = max(months.map(\.amount).max() ?? 0, 1)
         return NavigationStack {
             ZStack {
-                LinearGradient(
-                    colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+                UsagiSpendingBackground()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -939,7 +936,7 @@ struct MonthlySpendingView: View {
                                     .foregroundStyle(.secondary)
                             }
                             .padding(28)
-                            .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 26))
+                            .usagiSpendingSurface(cornerRadius: 26, tinted: true)
                             .padding()
                         } else {
                             HStack {
@@ -956,7 +953,7 @@ struct MonthlySpendingView: View {
                                     .foregroundStyle(UsagiTheme.ink)
                             }
                             .padding(20)
-                            .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 24))
+                            .usagiSpendingSurface(cornerRadius: 24, tinted: true)
 
                             Text("每月明細")
                                 .font(.headline)
@@ -984,6 +981,7 @@ struct MonthlySpendingView: View {
                 .scrollIndicators(.hidden)
             }
             .navigationTitle("每月花費")
+            .foregroundStyle(UsagiTheme.text)
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: MonthKey.self) { key in
                 MonthlySpendingDetailView(key: key)
@@ -1024,7 +1022,7 @@ private struct MonthlySpendingCard: View {
                     .fill(.primary.opacity(0.08))
                     .overlay(alignment: .leading) {
                         Capsule()
-                            .fill(UsagiTheme.ink.gradient)
+                            .fill(UsagiTheme.accent.gradient)
                             .frame(width: proxy.size.width * month.amount / maximum)
                     }
             }
@@ -1032,7 +1030,7 @@ private struct MonthlySpendingCard: View {
             .accessibilityHidden(true)
         }
         .padding(17)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .usagiSpendingSurface(cornerRadius: 22)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1052,12 +1050,7 @@ private struct MonthlySpendingDetailView: View {
         let contributions = sortedContributions
         let total = contributions.reduce(0.0) { $0 + $1.amount }
         return ZStack {
-            LinearGradient(
-                colors: [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+            UsagiSpendingBackground()
 
             ScrollView {
                 LazyVStack(spacing: 14) {
@@ -1076,7 +1069,7 @@ private struct MonthlySpendingDetailView: View {
                             .foregroundStyle(UsagiTheme.ink)
                     }
                     .padding(20)
-                    .glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: 24))
+                    .usagiSpendingSurface(cornerRadius: 24, tinted: true)
 
                     ForEach(contributions) { contribution in
                         MonthlyPurchaseRow(contribution: contribution)
@@ -1089,6 +1082,7 @@ private struct MonthlySpendingDetailView: View {
             .scrollIndicators(.hidden)
         }
         .navigationTitle(key.title)
+        .foregroundStyle(UsagiTheme.text)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -2,23 +2,31 @@ import SwiftUI
 import UIKit
 
 enum UsagiTheme {
-    static let background = dynamic(light: 0xF3F3F1, dark: 0x101115)
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x212329)
-    static let surfaceSoft = dynamic(light: 0xECECEA, dark: 0x30333B)
-    static let text = dynamic(light: 0x161616, dark: 0xFAFAFA)
-    static let mutedText = dynamic(light: 0x69696A, dark: 0xBABFC9)
-    static let border = dynamic(light: 0xE5E5E3, dark: 0x41454F)
-    static let ink = dynamic(light: 0x111111, dark: 0xF5F5F3)
-    static let selectionFill = dynamic(light: 0xEAEAEA, dark: 0x383D48)
-    static let paperLight = dynamic(light: 0xFFFFFF, dark: 0x545966)
-    static let paperShade = dynamic(light: 0xD2D1CE, dark: 0x14151B)
-    static let received = dynamic(light: 0x096338, dark: 0x68E7A2)
-    static let purchased = dynamic(light: 0x924000, dark: 0xFFB665)
-    static let unpurchased = dynamic(light: 0xAA245C, dark: 0xFF99C0)
+    static let background = dynamic(light: 0xF3F3F1, dark: 0x181817)
+    static let surface = dynamic(light: 0xFFFFFF, dark: 0x232321)
+    static let surfaceSoft = dynamic(light: 0xECECEA, dark: 0x2C2C29)
+    static let text = dynamic(light: 0x161616, dark: 0xEEEAE2)
+    static let mutedText = dynamic(light: 0x69696A, dark: 0xB5B0A6)
+    static let border = dynamic(light: 0xE5E5E3, dark: 0x353530)
+    static let ink = dynamic(light: 0x111111, dark: 0xEEEAE2)
+    static let accent = dynamic(light: 0x111111, dark: 0xD8C79E)
+    static let selectionFill = dynamic(light: 0xEAEAEA, dark: 0x38362F)
+    static let paperLight = dynamic(light: 0xFFFFFF, dark: 0x3C3B35)
+    static let paperShade = dynamic(light: 0xD2D1CE, dark: 0x121211)
+    static let bindingEdge = dynamic(light: 0x808080, dark: 0x8A8069)
+    static let bindingHighlight = dynamic(light: 0xFFFFFF, dark: 0x8A8069)
+    static let mediaBorder = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 0.06)
+            : UIColor(white: 1, alpha: 0.3)
+    })
+    static let received = dynamic(light: 0x096338, dark: 0xA6BEA3)
+    static let purchased = dynamic(light: 0x924000, dark: 0xCFB88E)
+    static let unpurchased = dynamic(light: 0xAA245C, dark: 0xC9A6AD)
     static let receiveAction = Color(hex: 0x107344)
     static let purchaseAction = Color(hex: 0xAC4D00)
     static let deleteAction = Color(hex: 0xC52835)
-    static let danger = dynamic(light: 0xA13939, dark: 0xF0A1A1)
+    static let danger = dynamic(light: 0xA13939, dark: 0xD5A5A0)
 
     private static func dynamic(light: UInt, dark: UInt) -> Color {
         Color(uiColor: UIColor { traits in
@@ -78,6 +86,10 @@ extension View {
     func usagiSurface(cornerRadius: CGFloat = UsagiTheme.controlRadius, tint: Color? = nil, elevated: Bool = true) -> some View {
         modifier(UsagiSurface(radius: cornerRadius, tint: tint, elevated: elevated))
     }
+
+    func usagiSpendingSurface(cornerRadius: CGFloat, tinted: Bool = false) -> some View {
+        modifier(UsagiSpendingSurface(radius: cornerRadius, tinted: tinted))
+    }
 }
 
 private struct UsagiSurface: ViewModifier {
@@ -90,20 +102,48 @@ private struct UsagiSurface: ViewModifier {
         let dark = scheme == .dark
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let color = tint ?? UsagiTheme.surface
-        let depth = dark && tint == nil
-        let fill = LinearGradient(colors: depth ? [UsagiTheme.surfaceSoft, color] : [color, color],
-                                  startPoint: .topLeading, endPoint: .bottomTrailing)
-        let rim = LinearGradient(colors: dark ? [.white.opacity(0.19), .white.opacity(0.045)] : [UsagiTheme.border, UsagiTheme.border],
-                                 startPoint: .top, endPoint: .bottom)
         content
             .background {
-                shape.fill(fill)
-                    .shadow(color: .black.opacity(elevated ? (dark ? 0.32 : 0.055) : 0),
-                            radius: dark ? 8 : 5, y: dark ? 5 : 3)
+                shape.fill(color)
+                    .shadow(color: .black.opacity(elevated && !dark ? 0.055 : 0),
+                            radius: 5, y: 3)
             }
             .overlay {
-                shape.strokeBorder(rim, lineWidth: 0.75)
+                shape.strokeBorder(UsagiTheme.border, lineWidth: dark ? 0.5 : 0.75)
                     .allowsHitTesting(false)
             }
+    }
+}
+
+// Keep the light-mode glass treatment; dark mode uses the same matte cards as the record list.
+private struct UsagiSpendingSurface: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let radius: CGFloat
+    let tinted: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if scheme == .dark {
+            content.usagiSurface(cornerRadius: radius, elevated: false)
+        } else if tinted {
+            content.glassEffect(.regular.tint(UsagiTheme.ink.opacity(0.12)), in: .rect(cornerRadius: radius))
+        } else {
+            content.glassEffect(.regular, in: .rect(cornerRadius: radius))
+        }
+    }
+}
+
+struct UsagiSpendingBackground: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        LinearGradient(
+            colors: scheme == .dark
+                ? [UsagiTheme.background, UsagiTheme.background]
+                : [UsagiTheme.background, UsagiTheme.ink.opacity(0.12), UsagiTheme.background],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
     }
 }
